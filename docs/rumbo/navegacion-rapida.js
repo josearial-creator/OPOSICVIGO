@@ -5,7 +5,7 @@
  const routes=[
   ['inicio','Portada','Inicio'],['mi-dia','Mi día','Organización'],
   ['panel-hoy','Mi radar','Organización'],['convocatorias','Convocatorias','Oposiciones'],
-  ['favoritos','Favoritas','Oposiciones'],['apuntes-estudio','Apuntes de estudio','Oposiciones'],
+  ['favoritos','Favoritas','Oposiciones'],['mi-preparacion','Mi preparación','Oposiciones'],['apuntes-estudio','Apuntes de estudio','Oposiciones'],
   ['mi-espacio','Mi espacio','Diario'],['ev-diary','Diario','Diario'],
   ['historial-rumbo','Historial recuperado','Diario'],['mi-evolucion','Mis prácticas','Diario'],['observatorio-personal','Observatorio emocional','Diario'],
   ['ev-training','Entrenamiento','Diario'],['productividad','Productividad','Herramientas'],
