@@ -1600,3 +1600,12 @@ body.rumbo-separated[data-rumbo-route="inicio"] #mi-dia {
   body #rumbo-chat .rumbo-chat-panel { left: auto; right: 16px; }
   .sidebar nav { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 }
+
+/* El disparador vive en la cabecera, no sobre las acciones de trabajo. */
+body #rumbo-chat { position: static; flex: 0 0 auto; inset: auto; }
+body #rumbo-chat .rumbo-chat-panel { position: fixed; left: auto; right: 12px; top: 76px; bottom: auto; height: min(600px, calc(100dvh - 100px)); max-height: calc(100dvh - 100px); z-index: 1031; }
+@media (max-width: 560px) {
+  body #rumbo-chat .rumbo-chat-toggle { width: 44px; min-width: 44px; height: 44px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
+  body #rumbo-chat .rumbo-chat-toggle::before { flex-shrink: 0; }
+  body #rumbo-chat .rumbo-chat-panel { top: 62px; right: 10px; height: min(500px, calc(100dvh - 155px)); }
+}
