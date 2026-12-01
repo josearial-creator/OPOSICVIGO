@@ -49,7 +49,7 @@ home.innerHTML=[
 '<p class="assistant-muted">Las tareas que crees aquí aparecerán en la bandeja de entrada.</p>',
 '<p class="assistant-status" id="assistant-message" role="status" aria-live="polite"></p></section>',
 '<section class="assistant-card assistant-options-card" aria-labelledby="assistant-options-heading"><h3 id="assistant-options-heading">Organizar cuando quieras</h3>',
-'<details id="assistant-priority-details" class="assistant-disclosure" open><summary>Mis prioridades <span id="assistant-priority-count"></span></summary><div id="assistant-priorities"></div></details>',
+'<details id="assistant-priority-details" class="assistant-disclosure"><summary>Mis prioridades <span id="assistant-priority-count"></span></summary><div id="assistant-priorities"></div></details>',
 '<details id="assistant-planning-details" class="assistant-disclosure"><summary>Energía y compromisos</summary>',
 '<div class="assistant-inline"><label>Mi energía<select id="assistant-energy"><option value="baja">Baja</option><option value="media">Media</option><option value="alta">Alta</option></select></label>',
 '<label>Próximo compromiso (opcional)<input type="datetime-local" id="assistant-event-at"></label></div>',
