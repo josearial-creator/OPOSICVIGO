@@ -42,13 +42,14 @@ home.innerHTML=[
 '<div class="assistant-next-actions"><button id="assistant-quick-start" type="button" class="button primary">Empezar 10 minutos</button><button id="assistant-focus-next" type="button" class="button secondary">Preparar un bloque</button><button id="assistant-what" type="button" class="button secondary">¿Qué hago ahora?</button></div>',
 '<p id="assistant-advice" class="assistant-recommendation" role="status" aria-live="polite" hidden></p>',
 '</section>',
+'<nav class="assistant-quick-actions" aria-label="Acciones rápidas" style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0"><a class="button secondary" href="#productividad">Concentrarme</a><a class="button secondary" href="#apuntes-estudio">Estudiar</a><a class="button secondary" href="#mi-espacio">Escribir</a><a class="button secondary" href="#mi-evolucion">Mis prácticas / parada</a><a class="button secondary" href="#ev-training">Entrenar</a><button type="button" class="button secondary" id="assistant-add-task-quick">Añadir tarea</button></nav>',
 '<div class="assistant-today-grid">',
 '<section class="assistant-card assistant-capture-card" aria-labelledby="assistant-capture-heading"><h3 id="assistant-capture-heading">Nueva tarea</h3>',
 '<form id="assistant-capture" class="assistant-inline"><label>¿Qué tienes que hacer?<input name="text" maxlength="1000" required placeholder="Ej.: Repasar el tema 3"></label><button class="button primary" type="submit">Crear tarea</button></form>',
 '<p class="assistant-muted">Las tareas que crees aquí aparecerán en la bandeja de entrada.</p>',
 '<p class="assistant-status" id="assistant-message" role="status" aria-live="polite"></p></section>',
 '<section class="assistant-card assistant-options-card" aria-labelledby="assistant-options-heading"><h3 id="assistant-options-heading">Organizar cuando quieras</h3>',
-'<details id="assistant-priority-details" class="assistant-disclosure"><summary>Mis prioridades <span id="assistant-priority-count"></span></summary><div id="assistant-priorities"></div></details>',
+'<details id="assistant-priority-details" class="assistant-disclosure" open><summary>Mis prioridades <span id="assistant-priority-count"></span></summary><div id="assistant-priorities"></div></details>',
 '<details id="assistant-planning-details" class="assistant-disclosure"><summary>Energía y compromisos</summary>',
 '<div class="assistant-inline"><label>Mi energía<select id="assistant-energy"><option value="baja">Baja</option><option value="media">Media</option><option value="alta">Alta</option></select></label>',
 '<label>Próximo compromiso (opcional)<input type="datetime-local" id="assistant-event-at"></label></div>',
@@ -79,6 +80,7 @@ prod.innerHTML=[
 '<label class="button secondary">Recuperar copia JSON<input id="assistant-import" type="file" accept=".json,application/json" hidden></label></div>',
 '<p class="assistant-muted">Datos guardados solamente en este navegador. No se sincronizan entre dispositivos ni se envían a Gemini. No incluye los datos privados guardados en ChatGPT Sites.</p></div>'
 ].join('');
+$('assistant-add-task-quick').addEventListener('click',()=> $('assistant-capture').elements.text.focus());
 selectAreas('assistant-timer-area');selectAreas('assistant-manual-area');
 function refreshProjectOptions(){
  const options=window.RumboOrganization?.listProjects?.()||[];
