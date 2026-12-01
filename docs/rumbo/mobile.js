@@ -77,7 +77,11 @@
     for(const el of sections){
       // El formulario de ChatGPT ha sido trasladado a Ajustes y no es una pantalla.
       if(el.id==='rumbo-chatgpt-sync')continue;
-      el.classList.toggle('rumbo-section-hidden',!visible(el,route));
+      const isVisible=visible(el,route);
+      // El panel de evolución aloja tanto Diario como Entrenamiento y Prácticas.
+      // Mantener sincronizado el grupo visual con la ruta activa en móvil.
+      if(isVisible)el.dataset.mobileScreen=group;
+      el.classList.toggle('rumbo-section-hidden',!isVisible);
     }
     for(const tab of tabs){
       if(tab.dataset.mobileTab===group)tab.setAttribute('aria-current','page');
