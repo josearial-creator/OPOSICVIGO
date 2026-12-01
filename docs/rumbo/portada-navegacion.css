@@ -1593,3 +1593,10 @@ body.rumbo-separated[data-rumbo-route="inicio"] #mi-dia {
   #mi-dia .assistant-step-controls input,
   #mi-dia .assistant-step-controls button { width: 100%; }
 }
+
+/* En escritorio, el asistente no debe cubrir el menú de navegación. */
+@media (min-width: 561px) {
+  body #rumbo-chat { left: auto; right: 20px; }
+  body #rumbo-chat .rumbo-chat-panel { left: auto; right: 16px; }
+  .sidebar nav { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+}
