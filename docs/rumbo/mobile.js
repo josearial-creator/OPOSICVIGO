@@ -96,7 +96,7 @@
     if(breadcrumb)breadcrumb.textContent=label;
     for(const a of document.querySelectorAll('[data-nav]')){
       a.classList.toggle('active',a.dataset.nav===route);
-      if(a.dataset.nav===route)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
+      if(a.dataset.nav===route){a.setAttribute('aria-current','page');const parent=a.closest('.sidebar details');if(parent)parent.open=true;}else a.removeAttribute('aria-current');
     }
     window.dispatchEvent(new CustomEvent('rumbo:route-changed',{detail:{route,group}}));
     if(scroll)requestAnimationFrame(()=>{
