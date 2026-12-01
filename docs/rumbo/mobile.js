@@ -15,11 +15,10 @@
   // La navegación es solo visual: no cambia almacenes ni datos personales.
   const sections = [...page.querySelectorAll(':scope > [data-mobile-screen]')];
   const groups = {
-    hoy: [['inicio','Portada'],['mi-dia','Mi día'],['panel-hoy','Mi radar']],
+    hoy: [['mi-dia','Mi día'],['productividad','Concentración'],['inicio','Vista general'],['panel-hoy','Mi radar']],
     oposiciones: [['convocatorias','Convocatorias'],['favoritos','Favoritas'],['apuntes-estudio','Apuntes']],
-    diario: [['mi-espacio','Mi espacio'],['ev-diary','Diario'],['historial-rumbo','Historial'],
-      ['mi-evolucion','Mis prácticas'],['observatorio-personal','Observatorio emocional'],['ev-training','Entrenamiento']],
-    mas: [['productividad','Productividad'],['proyectos','Proyectos'],
+    diario: [['mi-espacio','Mi espacio'],['ev-diary','Diario'],['historial-rumbo','Historial']],
+    mas: [['proyectos','Proyectos'],['mi-evolucion','Mis prácticas'],['observatorio-personal','Observatorio emocional'],['ev-training','Entrenamiento'],
       ['metricas-personales','Métricas'],['copias-rumbo','Copias']]
   };
   const groupTitles = {hoy:'Hoy',oposiciones:'Oposiciones',diario:'Diario',mas:'Foco y herramientas'};
@@ -30,7 +29,7 @@
   nav.className = 'rumbo-section-nav';
   nav.setAttribute('aria-label','Apartados de Rumbo');
   page.insertBefore(nav,page.firstElementChild);
-  let active='inicio';
+  let active='mi-dia';
 
   function visible(el,route){
     if(el.classList.contains('ev-mobile-tree'))return false;
@@ -114,7 +113,7 @@
     let hash='';
     try{hash=decodeURIComponent(location.hash.slice(1));}catch{hash=location.hash.slice(1);}
     const id=aliases[hash]||hash;
-    return routeGroups.has(id)?id:'inicio';
+    return routeGroups.has(id)?id:'mi-dia';
   }
   function update(){show(fromHash(),true);}
   window.RumboNavigation={current:()=>active,resolve:id=>aliases[id]||id,go:route=>{const id=aliases[route]||route;if(!routeGroups.has(id))return false;if(location.hash==='#'+id)show(id,true);else location.hash=id;return true;}};
