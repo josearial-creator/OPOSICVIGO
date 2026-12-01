@@ -10,7 +10,7 @@ const base='http://127.0.0.1:8086';
    await page.route('https://raw.githubusercontent.com/**',r=>r.fulfill({json:feed}));
    await page.goto(base+'/');
    await page.locator('#rows tr').first().waitFor({state:'attached'});
-   assert.equal(await page.locator('.hero-line').isVisible(),true);
+   assert.equal(await page.locator('.hero-line').isVisible(),false);
    assert.equal(await page.locator('link[href="portada-navegacion.css"]').count(),1,'Diseño de Google enlazado');
    assert.equal(await page.locator('.sidebar .rumbo-nav-svg').count()>0,true,'Iconos SVG del diseño integrados');
    const visual=await page.evaluate(()=>({
@@ -35,7 +35,7 @@ const base='http://127.0.0.1:8086';
 
    assert.equal(visual.navPosition,width<560?'static':'sticky','Barra superior adaptada al dispositivo');
    for(const id of ['convocatorias','mi-espacio','productividad','mi-evolucion','proyectos'])assert.equal(await page.locator('#'+id).isVisible(),false,'La portada no apila '+id);
-   assert.equal(await page.title(),'Portada · Rumbo');
+   assert.equal(await page.title(),'Mi día · Rumbo');
    await page.locator('.rumbo-section-nav a[href="#panel-hoy"]').click();
    await page.locator('#today-actions').getByRole('button',{name:'Explorar convocatorias',exact:true}).click();
    await page.locator('#convocatorias').waitFor({state:'visible'});
@@ -72,7 +72,7 @@ const base='http://127.0.0.1:8086';
    await page.locator('#running-block a').click();await page.locator('#assistant-finish').click();
    if(width<560)await page.locator('[data-mobile-tab="hoy"]').click();else await page.locator('.sidebar a[href="#mi-dia"]').click();
    assert.equal(await page.locator('#running-block').isVisible(),false);const data=await page.evaluate(()=>JSON.parse(localStorage.getItem('rumbo-asistente-v1')));assert.equal(data.sessions.length,1);assert.equal(data.sessions[0].seconds,used);
-   await page.goto(base+'/#apartado-inexistente');assert.equal(await page.locator('.hero-line').isVisible(),true);assert.equal(await page.title(),'Portada · Rumbo');
+   await page.goto(base+'/#apartado-inexistente');assert.equal(await page.locator('.hero-line').isVisible(),false);assert.equal(await page.title(),'Mi día · Rumbo');
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
    assert.deepEqual(errors,[]);await context.close();
   }
