@@ -16,7 +16,7 @@
   const sections = [...page.querySelectorAll(':scope > [data-mobile-screen]')];
   const groups = {
     hoy: [['mi-dia','Mi día'],['productividad','Concentración'],['inicio','Vista general'],['panel-hoy','Mi radar']],
-    oposiciones: [['convocatorias','Convocatorias'],['favoritos','Favoritas'],['apuntes-estudio','Apuntes']],
+    oposiciones: [['convocatorias','Convocatorias'],['favoritos','Favoritas'],['mi-preparacion','Mi preparación'],['apuntes-estudio','Apuntes']],
     diario: [['mi-espacio','Mi espacio'],['ev-diary','Diario'],['historial-rumbo','Historial']],
     mas: [['proyectos','Proyectos'],['mi-evolucion','Mis prácticas'],['observatorio-personal','Observatorio emocional'],['ev-training','Entrenamiento'],
       ['metricas-personales','Métricas'],['copias-rumbo','Copias']]
