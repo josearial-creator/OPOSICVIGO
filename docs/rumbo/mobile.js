@@ -15,11 +15,10 @@
   // La navegación es solo visual: no cambia almacenes ni datos personales.
   const sections = [...page.querySelectorAll(':scope > [data-mobile-screen]')];
   const groups = {
-    hoy: [['inicio','Portada'],['mi-dia','Mi día'],['panel-hoy','Mi radar']],
+    hoy: [['mi-dia','Mi día'],['productividad','Concentración'],['inicio','Vista general'],['panel-hoy','Mi radar']],
     oposiciones: [['convocatorias','Convocatorias'],['favoritos','Favoritas'],['mi-preparacion','Mi preparación'],['apuntes-estudio','Apuntes']],
-    diario: [['mi-espacio','Mi espacio'],['ev-diary','Diario'],['historial-rumbo','Historial'],
-      ['mi-evolucion','Mis prácticas'],['observatorio-personal','Observatorio emocional'],['ev-training','Entrenamiento']],
-    mas: [['productividad','Productividad'],['proyectos','Proyectos'],
+    diario: [['mi-espacio','Mi espacio'],['ev-diary','Diario'],['historial-rumbo','Historial']],
+    mas: [['proyectos','Proyectos'],['mi-evolucion','Mis prácticas'],['observatorio-personal','Observatorio emocional'],['ev-training','Entrenamiento'],
       ['metricas-personales','Métricas'],['copias-rumbo','Copias']]
   };
   const groupTitles = {hoy:'Hoy',oposiciones:'Oposiciones',diario:'Diario',mas:'Foco y herramientas'};
@@ -30,7 +29,7 @@
   nav.className = 'rumbo-section-nav';
   nav.setAttribute('aria-label','Apartados de Rumbo');
   page.insertBefore(nav,page.firstElementChild);
-  let active='inicio';
+  let active='mi-dia';
 
   function visible(el,route){
     if(el.classList.contains('ev-mobile-tree'))return false;
@@ -78,7 +77,11 @@
     for(const el of sections){
       // El formulario de ChatGPT ha sido trasladado a Ajustes y no es una pantalla.
       if(el.id==='rumbo-chatgpt-sync')continue;
-      el.classList.toggle('rumbo-section-hidden',!visible(el,route));
+      const isVisible=visible(el,route);
+      // El panel de evolución aloja tanto Diario como Entrenamiento y Prácticas.
+      // Mantener sincronizado el grupo visual con la ruta activa en móvil.
+      if(isVisible)el.dataset.mobileScreen=group;
+      el.classList.toggle('rumbo-section-hidden',!isVisible);
     }
     for(const tab of tabs){
       if(tab.dataset.mobileTab===group)tab.setAttribute('aria-current','page');
@@ -93,7 +96,7 @@
     if(breadcrumb)breadcrumb.textContent=label;
     for(const a of document.querySelectorAll('[data-nav]')){
       a.classList.toggle('active',a.dataset.nav===route);
-      if(a.dataset.nav===route)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
+      if(a.dataset.nav===route){a.setAttribute('aria-current','page');const parent=a.closest('.sidebar details');if(parent)parent.open=true;}else a.removeAttribute('aria-current');
     }
     window.dispatchEvent(new CustomEvent('rumbo:route-changed',{detail:{route,group}}));
     if(scroll)requestAnimationFrame(()=>{
@@ -114,7 +117,7 @@
     let hash='';
     try{hash=decodeURIComponent(location.hash.slice(1));}catch{hash=location.hash.slice(1);}
     const id=aliases[hash]||hash;
-    return routeGroups.has(id)?id:'inicio';
+    return routeGroups.has(id)?id:'mi-dia';
   }
   function update(){show(fromHash(),true);}
   window.RumboNavigation={current:()=>active,resolve:id=>aliases[id]||id,go:route=>{const id=aliases[route]||route;if(!routeGroups.has(id))return false;if(location.hash==='#'+id)show(id,true);else location.hash=id;return true;}};

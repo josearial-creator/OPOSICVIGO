@@ -10,10 +10,36 @@ const form=$('#prep-form'),tot=$('#prep-total');const today=()=>new Intl.DateTim
 names.forEach((n,i)=>{const l=el('label','');const c=document.createElement('input');c.type='checkbox';c.name='exam';c.value=i;l.append(c,document.createTextNode(' '+n));$('#prep-exams').append(l);tot.elements.exam.add(new Option(n,i));});levels.forEach((n,i)=>form.elements.level.add(new Option(n,i)));
 function valid(x){return x&&typeof x.unit==='string'&&x.unit.trim().length>0&&x.unit.length<=200&&Array.isArray(x.exams)&&x.exams.length>0&&x.exams.every(i=>Number.isInteger(i)&&i>=0&&i<names.length)&&Number.isInteger(x.level)&&x.level>=0&&x.level<5&&typeof x.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&!isNaN(Date.parse(x.date))&&x.date<=today()&&typeof (x.notes??'')==='string'&&(x.notes??'').length<=2000;}
 function save(next){if(damaged){status('Datos anteriores ilegibles. No se sobrescribirán.');return false;}try{next.updated=new Date().toISOString();localStorage.setItem(key,JSON.stringify(next));db=next;render();return true;}catch{status('No se pudo guardar. Conserva una copia.');return false;}}
-function merge(items){const map=new Map(db.units.map(x=>[JSON.stringify(x),x]));for(const x of items){const a={unit:x.unit.trim(),exams:[...new Set(x.exams)].sort(),level:x.level,date:x.date,notes:x.notes??''};map.set(JSON.stringify(a),a);}return save({...db,units:[...map.values()]});}
+function merge(items, totals = {}){const map=new Map(db.units.map(x=>[JSON.stringify(x),x]));for(const x of items){const a={unit:x.unit.trim(),exams:[...new Set(x.exams)].sort(),level:x.level,date:x.date,notes:x.notes??''};map.set(JSON.stringify(a),a);}return save({...db,units:[...map.values()],totals:{...db.totals,...totals}});}
 function render(){const s=$('#prep-summary');s.replaceChildren();names.forEach((name,i)=>{const card=el('article','');card.className='study-note';card.append(el('h3',name));const latest=new Map();for(const x of db.units.filter(x=>x.exams.includes(i)).sort((a,b)=>a.date.localeCompare(b.date))){latest.set(x.unit.trim().toLocaleLowerCase('es'),x);}const count=[0,0,0,0,0];for(const x of latest.values())count[x.level]++;const total=Number(db.totals[i]);const known=Number.isInteger(total)&&total>=latest.size&&total>0;if(known)count[0]+=total-latest.size;card.append(el('p',known?'Consolidado: '+Math.round(count[4]*100/total)+' % · Estudiado: '+Math.round((total-count[0])*100/total)+' %':'Sin porcentaje: falta un total oficial coherente.'));levels.forEach((n,j)=>{const line=el('div',n+' · '+count[j]+(known?' ('+Math.round(count[j]*100/total)+' %)':''));card.append(line);if(known){const bar=document.createElement('progress');bar.max=total;bar.value=count[j];bar.setAttribute('aria-label',n);card.append(bar);}});s.append(card);});s.append(el('p',db.updated?'Último cambio local: '+new Date(db.updated).toLocaleString('es-ES'):'Sin registros todavía.'));const h=$('#prep-history');h.replaceChildren();db.units.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,30).forEach(x=>{const a=el('article','');a.className='study-note';a.append(el('strong',x.unit),el('p',x.date+' · '+levels[x.level]+' · '+x.exams.map(i=>names[i]).join(', ')),el('p',x.notes));h.append(a);});}
 form.addEventListener('submit',e=>{e.preventDefault();const d=new FormData(form);const x={unit:d.get('unit'),exams:d.getAll('exam').map(Number),level:Number(d.get('level')),date:d.get('date'),notes:d.get('notes')};if(!valid(x)){status('Comprueba la unidad, fecha y convocatorias.');return;}if(merge([x])){status('Registro guardado. Nivel declarado, no verificado automáticamente.');form.elements.unit.value='';form.elements.notes.value='';}});
 tot.addEventListener('submit',e=>{e.preventDefault();const d=new FormData(tot),n=Number(d.get('total'));if(Number.isInteger(n)&&n>0&&n<=100000&&save({...db,totals:{...db.totals,[d.get('exam')]:n}}))status('Total de referencia guardado.');});
-$('#prep-import').onclick=()=>{try{const raw=$('#prep-json').value;if(raw.length>1000000)throw Error();const x=JSON.parse(raw);if(!Array.isArray(x.units)||!x.units.length||x.units.length>2000||!x.units.every(valid))throw Error();if(confirm('¿Incorporar '+x.units.length+' registros declarados al historial local?')&&merge(x.units))status('Importación completada. Los niveles son declarados.');}catch{status('JSON inválido. No se modificaron los datos.');}};
+function validTotals(totals) {
+  return totals !== null && typeof totals === 'object' && !Array.isArray(totals) &&
+    Object.entries(totals).every(([index, total]) =>
+      names.some((_, i) => String(i) === index) &&
+      Number.isInteger(total) && total >= 1 && total <= 100000);
+}
+$('#prep-import').onclick = () => {
+  try {
+    const raw = $('#prep-json').value;
+    if (raw.length > 1000000) throw Error();
+    const data = JSON.parse(raw);
+    const totals = data.totals === undefined ? {} : data.totals;
+    if (!Array.isArray(data.units) || data.units.length > 2000 ||
+        !data.units.every(valid) || !validTotals(totals)) throw Error();
+    const entries = Object.entries(totals);
+    if (!data.units.length && !entries.length) {
+      status('La importación está vacía.');
+      return;
+    }
+    const details = entries.map(([i, total]) => names[i] + ': ' +
+      (db.totals[i] !== undefined && db.totals[i] !== total ? db.totals[i] + ' → ' : '') + total);
+    const message = ['¿Incorporar ' + data.units.length + ' registros al historial local?', ...details].join('\n');
+    if (confirm(message) && merge(data.units, totals)) status('Importación completada.');
+  } catch {
+    status('JSON inválido. No se modificaron los datos.');
+  }
+};
 $('#prep-export').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='rumbo-preparacion.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};
 render();if(damaged)status('Datos locales ilegibles; no se sobrescribirán.');})();
