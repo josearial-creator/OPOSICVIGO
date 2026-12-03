@@ -388,7 +388,7 @@ $('assistant-import').addEventListener('change',async e=>{
 (window.RumboModuleAdapters ||= Object.create(null))[KEY]=Object.freeze({
  validate:value=>valid(value),
  read:()=>({raw:savedRaw,value:JSON.parse(JSON.stringify(state)),locked}),
- canApply:expected=>!locked&&savedRaw===expected&&localStorage.getItem(KEY)===expected&&!(home.contains(document.activeElement)||prod.contains(document.activeElement)||!!state.timer),
+ canApply:expected=>!locked&&savedRaw===expected&&localStorage.getItem(KEY)===expected&&!(((home.contains(document.activeElement)||prod.contains(document.activeElement))&&document.activeElement?.matches('input,textarea,select,[contenteditable=true]'))||!!state.timer),
  adopt(value,expected){
   if(!this.canApply(expected)||!valid(value))throw Error('Módulo ocupado o incompatible: '+KEY);
   const serialized=JSON.stringify(value);
