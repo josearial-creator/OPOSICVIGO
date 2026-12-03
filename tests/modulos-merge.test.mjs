@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mergeModule} from '../docs/rumbo/modulos-merge.mjs';
+const a={id:'a',text:'Task A',done:false},b={id:'b',text:'Task B',done:false};
+const wrap=items=>({version:1,items});
+test('independent edits combine',()=>{const r=mergeModule(wrap([a,b]),wrap([{...a,done:true},b]),wrap([a,{...b,text:'Changed'}]));assert.equal(r.ok,true);assert.equal(r.value.items[0].done,true);assert.equal(r.value.items[1].text,'Changed');});
+test('deletion does not resurrect unchanged record',()=>{const r=mergeModule(wrap([a,b]),wrap([b]),wrap([a,{...b,done:true}]));assert.equal(r.ok,true);assert.equal(r.value.items.length,1);assert.equal(r.value.items[0].id,'b');});
+test('concurrent deletion and modification conflicts',()=>{assert.equal(mergeModule(wrap([a]),wrap([]),wrap([{...a,done:true}])).ok,false);});
+test('different simultaneous field changes conflict',()=>{assert.equal(mergeModule(wrap([a]),wrap([{...a,text:'Local'}]),wrap([{...a,text:'Remote'}])).ok,false);});
+test('separate new tasks combine',()=>{const r=mergeModule(wrap([]),wrap([a]),wrap([b]));assert.equal(r.ok,true);assert.equal(r.value.items.length,2);});
+test('day records merge independently',()=>{const base={days:{'2026-12-01':{count:1},'2026-12-02':{count:2}}};const local={days:{...base.days,'2026-12-01':{count:3}}};const remote={days:{...base.days,'2026-12-02':{count:4}}};const r=mergeModule(base,local,remote);assert.equal(r.ok,true);assert.equal(r.value.days['2026-12-01'].count,3);assert.equal(r.value.days['2026-12-02'].count,4);});
