@@ -27,12 +27,15 @@ export function planModuleSync(versions, local){
   return merged.ok?{ok:true,modules:merged.value,parents:[remote.id]}:{ok:false,reason:'Datos iniciales distintos',conflicts:merged.conflicts,heads:[remote.id]};
  }
  const base=nodes.get(local.parents[0]);
- // Until a common ancestor of divergent remote heads can be established,
- // do not silently prefer one remote copy.
- if(heads.length!==1)return {ok:false,reason:'Varias versiones remotas simultáneas',heads:heads.map(v=>v.id)};
- const remote=heads[0];
  function ancestors(id,set=new Set()){if(set.has(id))return set;set.add(id);for(const p of nodes.get(id).parents)ancestors(p,set);return set;}
- if(!ancestors(remote.id).has(base.id))return {ok:false,reason:'La versión remota no desciende de la base local',heads:[remote.id]};
- const merged=mergeModule(base.modules,local.modules,remote.modules);
- return merged.ok?{ok:true,modules:merged.value,parents:[remote.id]}:{ok:false,reason:'Cambios incompatibles',conflicts:merged.conflicts,heads:[remote.id]};
+ // Only merge divergent heads if each descends from the known local baseline.
+ // Using the known baseline is conservative: overlapping edits may conflict.
+ let combined=local.modules;
+ for(const remote of heads.sort((a,b)=>a.id.localeCompare(b.id))){
+  if(!ancestors(remote.id).has(base.id))return {ok:false,reason:'La versión remota no desciende de la base local',heads:heads.map(v=>v.id)};
+  const merged=mergeModule(base.modules,combined,remote.modules);
+  if(!merged.ok)return {ok:false,reason:'Cambios incompatibles',conflicts:merged.conflicts,heads:heads.map(v=>v.id)};
+  combined=merged.value;
+ }
+ return {ok:true,modules:combined,parents:heads.map(v=>v.id)};
 }
