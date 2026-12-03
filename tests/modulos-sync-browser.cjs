@@ -45,7 +45,7 @@ const KEY='rumbo-asistente-v1',BASE='rumbo-modulos-sync-base-v1';
   await has(mobile,'TAREA SINTETICA PC');
   await mobile.waitForFunction(BASE=>!!localStorage.getItem(BASE),BASE,{timeout:65000});
   await add(mobile,'TAREA SINTETICA MOVIL');
-  await has(pc,'TAREA SINTETICA MOVIL');
+  try{await has(pc,'TAREA SINTETICA MOVIL');}catch(e){for(const [name,p] of [['PC',pc],['MOVIL',mobile]])console.log(name,await p.evaluate(({KEY,BASE})=>({status:[...document.querySelectorAll('#copias-rumbo [role=status]')].map(x=>x.textContent),base:localStorage.getItem(BASE),items:JSON.parse(localStorage.getItem(KEY)||'{"items":[]}').items.map(x=>x.text),visible:!document.hidden,active:document.activeElement?.tagName}),{KEY,BASE}));throw e;}
   assert.equal(await pc.evaluate(KEY=>JSON.parse(localStorage.getItem(KEY)).items.filter(x=>x.text==='TAREA SINTETICA PC').length,KEY),1);
   assert.equal(JSON.stringify([...archives.values()]).includes('TAREA SINTETICA'),false);
   assert.deepEqual(errors,[]);
