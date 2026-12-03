@@ -1,0 +1,11 @@
+{
+  "name": "rumbo-yjs-experiment",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "yjs": "13.6.33"
+  }
+}
