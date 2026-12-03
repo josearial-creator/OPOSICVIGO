@@ -1,0 +1,22 @@
+name: Rumbo Yjs experimental
+on:
+  pull_request:
+    paths: ['experiments/rumbo-yjs/**', '.github/workflows/rumbo-yjs-experiment.yml']
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: experiments/rumbo-yjs
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm test
