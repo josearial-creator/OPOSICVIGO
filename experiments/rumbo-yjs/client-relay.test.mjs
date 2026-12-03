@@ -41,3 +41,18 @@ test('invalid acknowledgement cannot mark update as sent',async()=>{
   assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM updates').get().n,0);
  }finally{f.close();}
 });
+
+test('large history survives fragment transport and interrupted acknowledgement',async()=>{
+ const f=await fixture();try{
+ let posts=0;const a=f.device({fetcher:async(url,options)=>{const r=await f.fetcher(url,options);if(options.method==='POST'&&++posts===2)throw Error('Interrupted second fragment');return r;}});
+ const b=f.device();
+ for(let i=0;i<100;i++)a.doc.getMap('history').set('synthetic-'+i,'x'.repeat(8000)+i);
+ assert.ok(Y.encodeStateAsUpdate(a.doc).length>750000);
+ await assert.rejects(a.client.sync(),/Interrupted/);
+ await b.client.sync();assert.equal(b.doc.getMap('history').size,0);
+ await a.client.sync();await b.client.sync();
+ assert.deepEqual(b.doc.getMap('history').toJSON(),a.doc.getMap('history').toJSON());
+ const c=f.device();await c.client.sync();assert.deepEqual(c.doc.getMap('history').toJSON(),a.doc.getMap('history').toJSON());
+ const rows=f.db.prepare('SELECT envelope FROM updates').all();assert.ok(rows.every(r=>Buffer.from(r.envelope,'base64').length<=262144));
+ }finally{f.close();}
+});
