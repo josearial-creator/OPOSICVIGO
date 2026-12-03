@@ -1,0 +1,10 @@
+import * as Y from 'yjs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {pathAdapter,points} from './path.mjs';
+function device(){const doc=new Y.Doc();return {doc,p:pathAdapter({doc,async save(fn){doc.transact(fn);}})};}
+function exchange(a,b){const x=Y.encodeStateAsUpdate(a.doc),y=Y.encodeStateAsUpdate(b.doc);Y.applyUpdate(a.doc,y);Y.applyUpdate(b.doc,x);}
+const day='2026-12-03';
+test('migration and concurrent independent activities preserve daily progress',async()=>{const a=device(),b=device();try{await a.p.importInitial({version:1,days:{[day]:{plan:['Prioridad ficticia'],counts:{plan:1,study:1},difficult:false}}});exchange(a,b);await a.p.record(day,'study','pc-1');await b.p.record(day,'study','mobile-1');await b.p.record(day,'return','mobile-2');await b.p.markDifficult(day);exchange(a,b);assert.deepEqual(a.p.read(),b.p.read());assert.deepEqual(a.p.read().days[day].counts,{plan:1,study:3,return:1});assert.equal(points(a.p.read().days[day]),60);assert.equal(a.p.read().days[day].difficult,true);}finally{a.doc.destroy();b.doc.destroy();}});
+test('retries and concurrent activity respect limits',async()=>{const a=device(),b=device();try{await a.p.record(day,'start','same');await b.p.record(day,'start','same');exchange(a,b);assert.equal(a.p.read().days[day].counts.start,1);await a.p.record(day,'study','s1');await a.p.record(day,'study','s2');exchange(a,b);await a.p.record(day,'study','s3');await b.p.record(day,'study','s4');exchange(a,b);assert.equal(a.p.read().days[day].counts.study,3);assert.deepEqual(a.p.read(),b.p.read());}finally{a.doc.destroy();b.doc.destroy();}});
+test('plan edits do not award repeated points and invalid imports fail before writing',async()=>{const a=device();try{await assert.rejects(a.p.importInitial({version:1,days:{[day]:{plan:[],counts:{plan:1},difficult:false}}}));assert.deepEqual(a.p.read().days,{});await a.p.setPlan(day,['Primera']);await a.p.setPlan(day,['Segunda']);assert.equal(points(a.p.read().days[day]),10);assert.deepEqual(a.p.read().days[day].plan,['Segunda']);}finally{a.doc.destroy();}});
