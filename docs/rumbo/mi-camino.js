@@ -41,6 +41,18 @@
  $('camino-use').addEventListener('click',()=>{try{const a=JSON.parse(localStorage.getItem('rumbo-asistente-v1')||'null');const p=(a?.priorityIds||[]).map(id=>a.items.find(t=>t.id===id&&!t.done)?.text).filter(Boolean).slice(0,3);if(!p.length){message('Aún no hay prioridades seleccionadas en Mi día. Puedes escribirlas aquí.');return;}fields.forEach((f,i)=>f.value=(p[i]||'').slice(0,180));message('Prioridades copiadas. Confirma el plan cuando esté listo.');}catch{message('No se pudieron leer las prioridades. Puedes escribirlas.');}});
  $('camino-difficult').addEventListener('click',()=>commit(C.difficult(state,C.date()),'Recuperación reconocida.'));
  window.addEventListener('rumbo:activity-parked',()=>{if(!locked&&C.date()===renderedDay&&!(day().counts.stop||0))commit(C.add(state,C.date(),'stop'),'Actividad aparcada: has practicado detenerte.');});
+
+(window.RumboModuleAdapters ||= Object.create(null))[KEY]=Object.freeze({
+ validate:value=>C.valid(value),
+ read:()=>({raw:raw,value:JSON.parse(JSON.stringify(state)),locked}),
+ canApply:expected=>!locked&&raw===expected&&localStorage.getItem(KEY)===expected&&!(panel.contains(document.activeElement)),
+ adopt(value,expected){
+  if(!this.canApply(expected)||!C.valid(value))throw Error('Módulo ocupado o incompatible: '+KEY);
+  const serialized=JSON.stringify(value);
+  localStorage.setItem(KEY,serialized);raw=serialized;state=value;
+  render();
+ }
+});
  window.addEventListener('storage',e=>{if(e.key===KEY){locked=true;render();message('El progreso cambió en otra pestaña. Recarga antes de registrar.');}});
  const refresh=()=>{if(C.date()!==renderedDay)render(true);};window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);setInterval(refresh,30000);
  render(true);if(locked)message('El progreso existente no es compatible. No se modificará.');
