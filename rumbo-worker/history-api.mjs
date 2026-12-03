@@ -1,6 +1,5 @@
 // Archivo remoto del historial: instantáneas cifradas, inmutables y separadas de las notas.
 // La autenticación y CORS se comprueban ANTES en worker.mjs. Nunca recibe texto claro.
-const PREFIX='private-history/v1/owner/';
 const json=(status,value)=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 const validId=id=>typeof id==='string'&&/^[a-f0-9]{64}$/.test(id);
 const b64=s=>typeof s==='string'&&/^[A-Za-z0-9+/]+={0,2}$/.test(s);
@@ -11,8 +10,10 @@ const valid=v=>v&&typeof v==='object'&&!Array.isArray(v)&&
  b64(v.salt)&&v.salt.length===24&&b64(v.iv)&&v.iv.length===16&&
  b64(v.cipher)&&v.cipher.length>=24&&v.cipher.length<=6000000;
 export async function historyApi(request,env,path){
+ const route=path.startsWith('/evolution')?'/evolution':'/history';
+ const PREFIX=route==='/evolution'?'private-evolution/v1/owner/':'private-history/v1/owner/';
  if(!env.NOTES_KV)return json(503,{error:'Almacén privado no configurado. No se ha guardado nada.'});
- const route='/history',suffix=path.slice(route.length),id=suffix.startsWith('/')?suffix.slice(1):'';
+ const suffix=path.slice(route.length),id=suffix.startsWith('/')?suffix.slice(1):'';
  if(suffix&&(!validId(id)||suffix!=='/'+id))return json(404,{error:'Archivo no encontrado'});
  if(request.method==='GET'&&id){
   const item=await env.NOTES_KV.get(PREFIX+id,'json');
