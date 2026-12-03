@@ -8,7 +8,7 @@
 body{background:var(--studio-bg);color:var(--studio-ink);font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 .page{max-width:1440px}
 .sidebar{background:#fff;border-right:1px solid var(--studio-line);box-shadow:none}
-.sidebar .brand-mark,.topbar-monogram{background:linear-gradient(145deg,#124d4a,#08766c);color:#fff;border-radius:12px}
+.sidebar .brand-mark,.topbar-monogram{background-color:#0b6e64;background-image:linear-gradient(145deg,#124d4a,#08766c);color:#fff;border-radius:12px}
 .sidebar .brand{color:#193b42;letter-spacing:-.8px}
 .sidebar .brand small{color:#536778}
 .sidebar .side-heading{font-size:10px;letter-spacing:.13em;color:#536778}
