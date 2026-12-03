@@ -24,7 +24,7 @@ function validCopy(d){
 }
 let data, storageError=false, broken=false, period='day';
 try {const raw=localStorage.getItem(KEY);data=raw?JSON.parse(raw):initial();if(!validCopy(data))throw Error();} catch(e){data=initial();broken=true;}
-function persist(){if(broken)return false;try{localStorage.setItem(KEY,JSON.stringify(data));storageError=false;return true;}catch(e){storageError=true;return false;}}
+function persist(){if(broken)return false;try{localStorage.setItem(KEY,JSON.stringify(data));window.dispatchEvent(new Event('rumbo:evolution-changed'));storageError=false;return true;}catch(e){storageError=true;return false;}}
 if(!broken)persist();
 const $=s=>root.querySelector(s);
 const avg=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null;
@@ -40,7 +40,7 @@ function render(){
 const complete=data.sessions.filter(s=>s.completed),seconds=data.sessions.reduce((s,x)=>s+(x.seconds||0),0);
 root.innerHTML=`<div class="panel-head"><div><div class="eyebrow">PRÁCTICA PERSONAL · PRIMERAS DOS SEMANAS</div><h2>Mi evolución</h2><p>Escucha. Haz una pausa. Analiza. Responde.</p></div><a class="button secondary" href="#ev-training">Entrenar</a></div><div class="ev-body">
 <p class="note">Modo manual por defecto. Puedes conectar Gemini mediante un backend privado gratuito; solo se indicará una evaluación de IA tras recibir una respuesta real. Los guiones y la revisión manual funcionan sin IA. Las puntuaciones son estimaciones de entrenamiento, no mediciones clínicas. Las emociones declaradas no suman ni restan puntos.</p>
-<p id="ev-message" role="status" aria-live="polite">${broken?'No se pudo leer el historial guardado. No se sobrescribirá: exporta el almacenamiento original antes de continuar.':storageError?'No se pudo guardar. Exporta tus datos antes de cerrar.':'Guardado local en este navegador. Exporta copias: no hay sincronización entre dispositivos.'}</p>
+<p id="ev-message" role="status" aria-live="polite">${broken?'No se pudo leer el historial guardado. No se sobrescribirá: exporta el almacenamiento original antes de continuar.':storageError?'No se pudo guardar. Exporta tus datos antes de cerrar.':'Guardado local. Consulta el estado de la copia cifrada más abajo.'}</p>
 <div class="ev-metrics"><article><strong>${complete.length}</strong><span>sesiones completadas</span></article><article><strong>${Math.floor(seconds/60)} min</strong><span>tiempo registrado</span></article><article><strong>${data.sessions.flatMap(s=>s.exercises).length}</strong><span>ejercicios registrados</span></article><article><strong>${data.goals.filter(g=>g.done).length}</strong><span>objetivos logrados</span></article></div>
 ${window.RumboWeekly?.html(data,skills)||''}
 <p class="ev-muted">La sesión aportada no incluye fecha, duración, respuestas ni desglose por habilidad. No cuenta en tendencias ni en el tiempo registrado. Las sesiones de menos de 10 minutos se guardan como parciales.</p>
@@ -49,15 +49,28 @@ ${window.RumboWeekly?.html(data,skills)||''}
 <h3>Habilidades para practicar</h3><p>${(()=>{const ranked=skills.map((s,k)=>({name:s[0],value:avg(historyFor(k).slice(-3).map(x=>x.value))})).filter(x=>x.value!==null).sort((a,b)=>a.value-b.value);return ranked.length?ranked.slice(0,3).map(x=>esc(x.name)+' ('+x.value.toFixed(0)+'/100, media de hasta 3 sesiones)').join(' · '):'Aún no hay desglose por habilidad. Empieza con escucha activa y reflexión antes de responder.';})()}</p>
 <section id="ev-training"><h3>Entrenador guiado</h3><p>Sesiones de 10–15 minutos. Dedica 2 minutos a observar y respirar, 6–9 a responder y revisar, y 2–4 a repetir con una alternativa. Puedes terminar antes y conservar una sesión parcial.</p><div id="ev-coach"></div></section>
 <section><h3>Objetivos y logros</h3><div id="ev-goals">${data.goals.map(g=>`<label class="ev-goal"><input type="checkbox" data-goal="${esc(g.id)}" ${g.done?'checked':''}>${esc(g.text)} ${g.done?'· Logrado':''}</label>`).join('')}</div><form id="ev-goal-form" class="ev-toolbar"><label>Nuevo objetivo<input name="goal" required maxlength="300" placeholder="Un paso pequeño y concreto"></label><button class="button secondary">Añadir objetivo</button></form><p>Logros de práctica: ${complete.filter(s=>s.source!=='aportada').length>=1?'Primera sesión de 10 minutos completada.':'Completa tu primera sesión de 10 minutos.'} ${complete.filter(s=>s.source!=='aportada').length>=6?'Ya puedes comparar tendencias si evaluaste la misma habilidad.':''}</p></section>
-<section id="ev-diary"><h3>Diario</h3><p><a class="button secondary" href="#historial-rumbo">Ver historial recuperado y mis reflexiones anteriores</a></p><p>Para registrar algo rápidamente basta una frase. Puedes usar el formulario detallado más abajo si lo necesitas.</p><form id="ev-quick-form" class="ev-toolbar"><label class="ev-quick-field">Apunte rápido (solo se guarda en este navegador)<textarea name="quick" required maxlength="800" rows="2" placeholder="¿Qué ha ocurrido? Escribe una frase y continúa con tu día."></textarea></label><button class="button primary">Guardar apunte</button></form><h4>Registro detallado · opcional</h4><p>Registra situaciones reales: qué ocurrió, cómo respondiste, qué sentiste y qué te gustaría practicar.</p><form id="ev-real-form" class="ev-grid">${[['context','¿Qué ocurrió?'],['response','¿Cómo respondiste?'],['felt','¿Qué sentiste? (autoinforme)'],['improve','¿Qué podrías mejorar?']].map(([n,l])=>`<label>${l}<textarea name="${n}" required maxlength="6000" rows="3"></textarea></label>`).join('')}<button class="button primary">Guardar situación</button></form><div>${data.real.map(r=>`<details><summary>${esc(new Date(r.date).toLocaleDateString('es-ES'))} · ${esc(r.context.slice(0,90))}</summary><p>Situación: ${esc(r.context)}</p><p>Respuesta: ${esc(r.response)}</p><p>Sentí: ${esc(r.felt)}</p><p>Para mejorar: ${esc(r.improve)}</p></details>`).join('')}</div></section>
+<section id="ev-diary"><h3>Diario</h3><p><a class="button secondary" href="#historial-rumbo">Ver historial recuperado y mis reflexiones anteriores</a></p><p>Para registrar algo rápidamente basta una frase. Puedes usar el formulario detallado más abajo si lo necesitas.</p><form id="ev-quick-form" class="ev-toolbar"><label class="ev-quick-field">Apunte rápido<textarea name="quick" required maxlength="800" rows="2" placeholder="¿Qué ha ocurrido? Escribe una frase y continúa con tu día."></textarea></label><button class="button primary">Guardar apunte</button></form><h4>Registro detallado · opcional</h4><p>Registra situaciones reales: qué ocurrió, cómo respondiste, qué sentiste y qué te gustaría practicar.</p><form id="ev-real-form" class="ev-grid">${[['context','¿Qué ocurrió?'],['response','¿Cómo respondiste?'],['felt','¿Qué sentiste? (autoinforme)'],['improve','¿Qué podrías mejorar?']].map(([n,l])=>`<label>${l}<textarea name="${n}" required maxlength="6000" rows="3"></textarea></label>`).join('')}<button class="button primary" type="submit">Guardar situación</button><p id="ev-real-status" role="status" aria-live="polite"></p></form><div>${data.real.map(r=>`<details><summary>${esc(new Date(r.date).toLocaleDateString('es-ES'))} · ${esc(r.context.slice(0,90))}</summary><p>Situación: ${esc(r.context)}</p><p>Respuesta: ${esc(r.response)}</p><p>Sentí: ${esc(r.felt)}</p><p>Para mejorar: ${esc(r.improve)}</p></details>`).join('')}</div></section>
 <section><h3>Historial de sesiones y respuestas</h3>${[...data.sessions].reverse().map(s=>`<details><summary>${s.date?esc(new Date(s.date).toLocaleString('es-ES')):'Sesión inicial aportada · fecha no registrada'} · ${s.completed?'Completada':'Parcial'} · ${s.exercises.length} ejercicios${s.seconds===null?' · duración no registrada':' · '+Math.floor(s.seconds/60)+' min'}</summary>${s.exercises.map(e=>`<article class="ev-history"><h4>${esc(e.title)} · ${e.score}/100</h4><p>${esc(e.source||'Evaluación manual por criterios')}</p><p>Respuesta: ${esc(e.response??'No aportada')}</p><p>${e.source==='estimación aportada'?'Nerviosismo aportado (momento no especificado): '+(e.reportedNervousness===null?'No registrado':e.reportedNervousness+'/10'):esc('Antes: '+emotionText(e.before))}</p><p>Después: ${esc(emotionText(e.after))}</p>${Object.entries(e.skills).map(([k,v])=>`<p>${esc(skills[k][0])}: ${v}/100</p>`).join('')}${[['Aspectos positivos',e.positive],['Aspectos mejorables',e.improve],['Respuesta alternativa',e.alternative],['Ejercicio para mejorar',e.practice],['Observación',e.note]].filter(x=>x[1]).map(([l,v])=>`<p><strong>${l}:</strong> ${esc(v)}</p>`).join('')}</article>`).join('')}${s.pending?'<p>Ejercicio sin finalizar (conservado): '+esc(JSON.stringify(s.pending))+'</p>':''}</details>`).join('')}</section></div>`;
 $('#ev-period').value=period;$('#ev-period').onchange=e=>{period=e.target.value;render();};
 $('#ev-export').onclick=()=>{const raw=broken?localStorage.getItem(KEY):JSON.stringify(data,null,2);const url=URL.createObjectURL(new Blob([raw||''],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='rumbo-mi-evolucion.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);};
 $('#ev-import').onchange=async e=>{const file=e.target.files[0];if(!file||broken)return;try{if(file.size>10000000)throw Error('La copia supera 10 MB');const incoming=JSON.parse(await file.text());if(!validCopy(incoming))throw Error('Formato de copia incompatible');const merge=(old,items)=>[...old,...items.filter(x=>!old.some(y=>y.id===x.id))];data.sessions=merge(data.sessions,incoming.sessions);data.real=merge(data.real,incoming.real);data.goals=merge(data.goals,incoming.goals);if(!data.draft&&incoming.draft)data.draft={...incoming.draft,lastTick:Date.now()};persist();render();notice('Copia incorporada sin reemplazar registros existentes con el mismo identificador. '+(storageError?'No se pudo guardar; exporta antes de cerrar.':'Guardada en este navegador.'));}catch(err){notice('No se pudo restaurar: '+err.message);}e.target.value='';};
 $('#ev-goal-form').onsubmit=e=>{e.preventDefault();if(broken)return;data.goals.push({id:id(),text:e.target.elements.goal.value,done:false});persist();render();};
-root.querySelectorAll('[data-goal]').forEach(el=>el.onchange=()=>{if(broken)return;data.goals.find(g=>g.id===el.dataset.goal).done=el.checked;persist();render();});
+root.querySelectorAll('[data-goal]').forEach(el=>el.onchange=()=>{if(broken)return;const goal=data.goals.find(g=>g.id===el.dataset.goal);goal.done=el.checked;goal.updatedAt=new Date().toISOString();persist();render();});
 $('#ev-quick-form').onsubmit=e=>{e.preventDefault();if(broken)return;const context=e.target.elements.quick.value.trim();if(!context)return;data.real.push({id:id(),date:new Date().toISOString(),context,response:'',felt:'',improve:''});if(persist())render();else notice('No se pudo guardar el apunte. Comprueba el almacenamiento del navegador.');};
-$('#ev-real-form').onsubmit=e=>{e.preventDefault();if(broken)return;const f=new FormData(e.target);data.real.push({id:id(),date:new Date().toISOString(),...Object.fromEntries(f)});persist();render();};
+$('#ev-real-form').onsubmit=e=>{
+ e.preventDefault();
+ const say=message=>{$('#ev-real-status').textContent=message;notice(message);};
+ if(broken){say('El almacenamiento anterior no se puede leer. Tu texto sigue en el formulario. Exporta el historial original antes de continuar.');return;}
+ try{
+  const fields=Object.fromEntries(new FormData(e.currentTarget));
+  if(!['context','response','felt','improve'].every(k=>typeof fields[k]==='string'&&fields[k].trim())){say('Completa las cuatro casillas.');return;}
+  const entry={id:id(),date:new Date().toISOString(),...fields};
+  data.real.push(entry);
+  if(!persist()){data.real.pop();say('No se pudo guardar en el navegador. Tu texto sigue en las cuatro casillas; cópialo antes de cerrar.');return;}
+  render();
+  say('Situación guardada en este navegador. Total: '+data.real.length+'. La sincronización cifrada se confirma por separado.');
+ }catch(err){say('No se pudo completar el guardado. Revisa el historial antes de repetirlo. '+err.message);}
+};
 coach();
 }
 function emotionText(v){return Object.entries(v||{}).map(([k,x])=>k+': '+(x===null?'No registrado':x+'/10')).join(' · ');}
@@ -72,6 +85,34 @@ if($('#ev-next'))$('#ev-next').onclick=()=>{if(d.exercises.at(-1).score<50)d.lev
 $('#ev-end').onclick=()=>{flushTime();if(!d.exercises.length){notice('Guarda al menos un ejercicio evaluado antes de terminar. El borrador se conserva.');return;}if(d.step!=='feedback'&&!confirm('Hay un ejercicio en curso. Se conservará como borrador dentro de la sesión parcial. ¿Terminar?'))return;data.sessions.push({id:d.id,date:d.date,seconds:Math.round(d.seconds),completed:d.seconds>=600,source:'manual',exercises:d.exercises,pending:d.step!=='feedback'?{step:d.step,form:d.form,before:d.before,response:d.response}:null});data.draft=null;persist();render();};window.RumboAI?.mount(box,d,skills,d.followup||prompts[d.context][d.level-1]);tickLabel();
 }
 function tickLabel(){const el=$('#ev-timer'),d=data.draft;if(el&&d)el.textContent=`${Math.floor(d.seconds/60)}:${String(Math.floor(d.seconds%60)).padStart(2,'0')} / ${d.target/60} min${d.seconds>=d.target?' · Objetivo de tiempo alcanzado; termina cuando quieras.':''}`;}
+window.RumboEvolutionStore=Object.freeze({
+ read(){if(broken||storageError)throw Error('Almacenamiento local no disponible');return JSON.parse(JSON.stringify(data));},
+ merge(remote){
+  if(broken||storageError||!validCopy(remote))throw Error('Copia incompatible o almacenamiento local no disponible');
+  const next=JSON.parse(JSON.stringify(data));
+  for(const k of ['sessions','real','goals']){
+   for(const item of remote[k]){
+    const old=next[k].find(x=>x.id===item.id);
+    if(!old)next[k].push(item);
+    else if(JSON.stringify(old)!==JSON.stringify(item)){
+     if(k!=='goals'||old.text!==item.text)throw Error('Versiones distintas de un registro; se conservan ambas copias.');
+     const a=Date.parse(old.updatedAt||'')||0,b=Date.parse(item.updatedAt||'')||0;
+     if(b>a)next[k][next[k].indexOf(old)]=item;
+     else if(a===b&&old.done!==item.done){
+      if(a!==0)throw Error('Conflicto simultáneo de objetivo; se conservan ambas copias.');
+      next[k][next[k].indexOf(old)]={...old,done:old.done||item.done};
+     }
+    }
+   }
+  }
+  if(JSON.stringify(next)===JSON.stringify(data))return false;
+  const previous=data;data=next;
+  if(!persist()){data=previous;throw Error('No se pudo conservar la copia local');}
+  // No destruir formularios en edición; mostrar los cambios al siguiente acceso.
+  if(!root.contains(document.activeElement)&&!data.draft&&!Array.from(root.querySelectorAll('textarea,input:not([type=checkbox])')).some(e=>e.value&&e.type!=='file'))render();
+  return true;
+ }
+});
 if(data.draft)data.draft.lastTick=Date.now();
 render();
 setInterval(()=>{if(!data.draft||document.hidden)return;flushTime();persist();tickLabel();if(storageError)notice('No se pudo guardar. Exporta tus datos antes de cerrar.');},10000);
