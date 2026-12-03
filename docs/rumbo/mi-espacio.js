@@ -56,8 +56,7 @@ root.innerHTML=`
  <div class="esp-actions"><button id="esp-export" type="button" class="button secondary">Exportar mis anotaciones</button><button id="esp-delete-all" type="button" class="button secondary">Eliminar todas mis anotaciones</button></div>
 </div>
 <p id="esp-status" role="status" aria-live="polite"></p>`;
-const endpoint=(()=>{try{const s=localStorage.getItem('rumbo-ai-endpoint')||endpointDefault;const u=new URL(s);return u.protocol==='https:'?u.origin:endpointDefault;}catch{return endpointDefault;}
-})();
+const endpoint=endpointDefault;
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
 const auth=()=> 'Rumbo '+btoa(String.fromCharCode(...enc.encode(token)));
 async function api(path='',method='GET',body) {
@@ -114,7 +113,8 @@ root.querySelectorAll('.esp-prompt').forEach(button=>button.addEventListener('cl
  editor.focus();
  root.querySelectorAll('.esp-prompt').forEach(x=>x.setAttribute('aria-pressed',String(x===button)));
 }));
-async function load(){const data=await api();notes=data.notes;render();}
+async function load(){const data=await api();if(!Array.isArray(data.notes))throw Error('Listado de anotaciones no válido');notes=data.notes;render();}
+async function refreshNotes(){if(!token||busy||dirty||document.hidden||window.RumboNavigation?.current()!=='mi-espacio')return;const current=token;lock(true);try{const data=await api();if(token!==current||!Array.isArray(data.notes))return;const old=notes.find(n=>n.id===editing),next=data.notes.find(n=>n.id===editing);if(editing&&(!next||old?.updatedAt!==next.updatedAt)){editing=null;createId=null;$('esp-text').value='';updateWordCount();$('esp-new').hidden=true;$('esp-mood').hidden=true;mark('Anotación actualizada en otro dispositivo. Vuelve a abrirla.');}notes=data.notes;render();}catch(e){mark('No se pudo actualizar: '+e.message);}finally{lock(false);}}
 function render(){
  const amount=notes.length, summary=amount+' '+(amount===1?'anotación':'anotaciones');
  $('esp-count').textContent=summary;
@@ -193,8 +193,12 @@ window.RumboSession?.subscribe(available=>{
  else if(token&&!busy)void leavePrivate(false);
 });
 window.addEventListener('rumbo:route-changed',e=>{
- if(e.detail?.route==='mi-espacio')connectIfShared();
+ if(e.detail?.route==='mi-espacio'){connectIfShared();void refreshNotes();}
 });
+window.addEventListener('focus',()=>void refreshNotes());
+window.addEventListener('online',()=>void refreshNotes());
+document.addEventListener('visibilitychange',()=>void refreshNotes());
+setInterval(()=>void refreshNotes(),60000);
 $('esp-save').addEventListener('click',async()=>{
  if(busy)return;
  const text=$('esp-text').value;
@@ -202,7 +206,8 @@ $('esp-save').addEventListener('click',async()=>{
  clearTimeout(timer);stopDictation();lock(true);mark('Guardando anotación…');
  try{
   if(!editing&&!createId)createId=crypto.randomUUID();
-  await persistDraft(text);
+  let draftSafe=true;try{await persistDraft(text);}catch{draftSafe=false;}
+  if(editing){const latest=(await api('/'+editing)).note;const previous=notes.find(n=>n.id===editing);if(!previous||latest?.updatedAt!==previous.updatedAt)throw Error('La anotación cambió en otro dispositivo. Copia tu texto antes de abrir la versión más reciente.');}
   const data=await api(editing?'/'+editing:'',editing?'PUT':'POST',{text,...(!editing?{createId}:{})});
   editing=data.note.id;createId=null;dirty=false;
   const index=notes.findIndex(x=>x.id===data.note.id);
@@ -210,8 +215,8 @@ $('esp-save').addEventListener('click',async()=>{
   notes.sort((a,b)=>b.createdAt.localeCompare(a.createdAt));render();
   mark('Anotación guardada');$('esp-new').hidden=false;$('esp-mood').hidden=false;
   window.dispatchEvent(new Event('rumbo:diario-guardado'));
-  await persistDraft('');
-  $('esp-draft-status').textContent='Guardada en el servidor privado.';
+  if(draftSafe){try{await persistDraft('');}catch{draftSafe=false;}}
+  $('esp-draft-status').textContent=draftSafe?'Guardada en el servidor privado.':'Guardada en el servidor privado; el borrador local anterior se conserva sin modificar.';
  }catch(e){mark('No se ha confirmado el guardado: '+e.message+' Conserva el texto y vuelve a intentarlo.');}
  finally{lock(false);}
 });

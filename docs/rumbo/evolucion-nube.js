@@ -2,9 +2,9 @@
 'use strict';
 const store=window.RumboEvolutionStore,session=window.RumboSession,root=document.getElementById('mi-evolucion');
 if(!store||!session||!root)return;
-const panel=document.createElement('section'); panel.className='panel';
+const panel=document.createElement('section'); panel.className='panel'; panel.id='evolucion-sync-panel'; panel.hidden=true;
 panel.innerHTML='<h3>Sincronización privada de Mi evolución</h3><p role="status" aria-live="polite">Abre el acceso privado.</p><button type="button" class="button secondary">Sincronizar ahora</button>';
-root.after(panel);
+root.before(panel);
 const status=panel.querySelector('p'),button=panel.querySelector('button');
 const api='https://rumbo-entrenador.jose-arial.workers.dev/evolution',enc=new TextEncoder(),dec=new TextDecoder();
 let busy=false,pending=false,timer,generation=0;
@@ -36,6 +36,12 @@ async function sync(){
  finally{busy=false;button.disabled=false;if(pending){pending=false;schedule();}}
 }
 function schedule(){clearTimeout(timer);timer=setTimeout(()=>void sync(),2500);}
+function showPanel(){panel.hidden=!['ev-diary','mi-evolucion'].includes(window.RumboNavigation?.current());}
+window.addEventListener('rumbo:route-changed',()=>{showPanel();if(!panel.hidden&&session.available())schedule();});
+window.addEventListener('focus',()=>{if(session.available())schedule();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&session.available())schedule();});
+setInterval(()=>{if(!document.hidden&&session.available())schedule();},120000);
+showPanel();
 button.onclick=()=>void sync();
 window.addEventListener('rumbo:evolution-changed',schedule);
 window.addEventListener('online',schedule);
