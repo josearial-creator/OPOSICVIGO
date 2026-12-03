@@ -62,7 +62,7 @@ async function run(browse=false){
   initial.hidden=true;
   async function save(mods,parents){
    const count=Object.keys(mods).length;if(!count)return null;
-   const plain=JSON.stringify({version:1,modules:mods,...(parents?{parents}: {})}),id=await hash(plain);
+   const plain=stable({version:1,modules:mods,...(parents?{parents}: {})}),id=await hash(plain);
    if(verified.has(id))return id;
    let exists=true;try{await open(id);}catch(e){if(e.code!==404)throw e;exists=false;}
    if(!exists){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},await key(pass,salt),enc.encode(plain));check();try{await req('',{version:1,id,count,createdAt:new Date().toISOString(),salt:b64(salt),iv:b64(iv),cipher:b64(cipher)});}catch(e){if(e.code!==409)throw e;}await open(id);}
