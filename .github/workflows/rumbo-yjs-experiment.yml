@@ -7,7 +7,7 @@ permissions:
 jobs:
   synthetic:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     defaults:
       run:
         working-directory: experiments/rumbo-yjs
@@ -41,3 +41,13 @@ jobs:
             /tmp/rumbo-yjs-dependencies.tar.gz
             /tmp/rumbo-yjs-dependencies.sha256
           retention-days: 30
+      - name: Install existing locked browser test tooling
+        working-directory: tests
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx --no-install playwright install --with-deps chromium
+      - name: Bundle browser laboratory with local dependency resolution
+        run: |
+          npm exec --yes --package=esbuild@0.25.12 -- esbuild browser.mjs --bundle --platform=browser --format=esm --outfile=browser.bundle.mjs
+      - name: Exercise actual Chromium storage and synchronization
+        run: node browser-check.mjs
