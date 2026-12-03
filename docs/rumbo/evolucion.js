@@ -55,7 +55,7 @@ $('#ev-period').value=period;$('#ev-period').onchange=e=>{period=e.target.value;
 $('#ev-export').onclick=()=>{const raw=broken?localStorage.getItem(KEY):JSON.stringify(data,null,2);const url=URL.createObjectURL(new Blob([raw||''],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='rumbo-mi-evolucion.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);};
 $('#ev-import').onchange=async e=>{const file=e.target.files[0];if(!file||broken)return;try{if(file.size>10000000)throw Error('La copia supera 10 MB');const incoming=JSON.parse(await file.text());if(!validCopy(incoming))throw Error('Formato de copia incompatible');const merge=(old,items)=>[...old,...items.filter(x=>!old.some(y=>y.id===x.id))];data.sessions=merge(data.sessions,incoming.sessions);data.real=merge(data.real,incoming.real);data.goals=merge(data.goals,incoming.goals);if(!data.draft&&incoming.draft)data.draft={...incoming.draft,lastTick:Date.now()};persist();render();notice('Copia incorporada sin reemplazar registros existentes con el mismo identificador. '+(storageError?'No se pudo guardar; exporta antes de cerrar.':'Guardada en este navegador.'));}catch(err){notice('No se pudo restaurar: '+err.message);}e.target.value='';};
 $('#ev-goal-form').onsubmit=e=>{e.preventDefault();if(broken)return;data.goals.push({id:id(),text:e.target.elements.goal.value,done:false});persist();render();};
-root.querySelectorAll('[data-goal]').forEach(el=>el.onchange=()=>{if(broken)return;data.goals.find(g=>g.id===el.dataset.goal).done=el.checked;persist();render();});
+root.querySelectorAll('[data-goal]').forEach(el=>el.onchange=()=>{if(broken)return;const goal=data.goals.find(g=>g.id===el.dataset.goal);goal.done=el.checked;goal.updatedAt=new Date().toISOString();persist();render();});
 $('#ev-quick-form').onsubmit=e=>{e.preventDefault();if(broken)return;const context=e.target.elements.quick.value.trim();if(!context)return;data.real.push({id:id(),date:new Date().toISOString(),context,response:'',felt:'',improve:''});if(persist())render();else notice('No se pudo guardar el apunte. Comprueba el almacenamiento del navegador.');};
 $('#ev-real-form').onsubmit=e=>{e.preventDefault();if(broken)return;const f=new FormData(e.target);data.real.push({id:id(),date:new Date().toISOString(),...Object.fromEntries(f)});persist();render();};
 coach();
@@ -81,7 +81,15 @@ window.RumboEvolutionStore=Object.freeze({
    for(const item of remote[k]){
     const old=next[k].find(x=>x.id===item.id);
     if(!old)next[k].push(item);
-    else if(JSON.stringify(old)!==JSON.stringify(item))throw Error('Versiones distintas de un registro; se conservan ambas copias.');
+    else if(JSON.stringify(old)!==JSON.stringify(item)){
+     if(k!=='goals'||old.text!==item.text)throw Error('Versiones distintas de un registro; se conservan ambas copias.');
+     const a=Date.parse(old.updatedAt||'')||0,b=Date.parse(item.updatedAt||'')||0;
+     if(b>a)next[k][next[k].indexOf(old)]=item;
+     else if(a===b&&old.done!==item.done){
+      if(a!==0)throw Error('Conflicto simultáneo de objetivo; se conservan ambas copias.');
+      next[k][next[k].indexOf(old)]={...old,done:old.done||item.done};
+     }
+    }
    }
   }
   if(JSON.stringify(next)===JSON.stringify(data))return false;
