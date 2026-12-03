@@ -1,3 +1,4 @@
+import {planModuleSync} from './modulos-versiones.mjs';
 (() => {
 'use strict';
 const root=document.getElementById('copias-rumbo'),session=window.RumboSession;
@@ -8,7 +9,8 @@ panel.innerHTML='<h3>Copias automáticas de módulos</h3><p role="status" aria-l
 root.append(panel);
 const status=panel.querySelector('p'),buttons=panel.querySelectorAll('button'),list=panel.querySelector('ul');
 const api='https://rumbo-entrenador.jose-arial.workers.dev/modules',enc=new TextEncoder(),dec=new TextDecoder();
-let busy=false,generation=0;const verified=new Set();
+let busy=false,generation=0;const verified=new Set(),graphCache=new Map();
+const BASE='rumbo-modulos-sync-base-v1';
 const b64=x=>{let s='';const a=new Uint8Array(x);for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode(...a.subarray(i,i+8192));return btoa(s);};
 const un64=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
 const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(s))),x=>x.toString(16).padStart(2,'0')).join('');
@@ -49,19 +51,62 @@ async function run(browse=false){
  };li.append(b,recover);list.append(li);}
    status.textContent=rows.length+' versiones remotas; ninguna ha sustituido tus datos locales.';return;
   }
-  const modules=snapshot(),count=Object.keys(modules).length;if(!count){status.textContent='Sin módulos locales para copiar.';return;}
-  const plain=JSON.stringify({version:1,modules}),id=await hash(plain);
-  if(verified.has(id)){status.textContent='Copia de módulos ya verificada en esta sesión.';return;}
-  status.textContent='Verificando copia cifrada…';
-  let exists=true;try{await open(id);}catch(e){if(e.code!==404)throw e;exists=false;}
-  if(!exists){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},await key(pass,salt),enc.encode(plain));check();try{await req('',{version:1,id,count,createdAt:new Date().toISOString(),salt:b64(salt),iv:b64(iv),cipher:b64(cipher)});}catch(e){if(e.code!==409)throw e;}await open(id);}
-  verified.add(id);status.textContent='Copia cifrada verificada de '+count+' almacenes locales. No se han reemplazado registros.';
+  const modules=snapshot(),count=Object.keys(modules).length;
+  const adapters=window.RumboModuleAdapters||{};
+  const before=Object.fromEntries(keys.map(k=>[k,localStorage.getItem(k)]));
+  const baseline=localStorage.getItem(BASE);
+  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  async function save(mods,parents){
+   const count=Object.keys(mods).length;if(!count)return null;
+   const plain=JSON.stringify({version:1,modules:mods,...(parents?{parents}: {})}),id=await hash(plain);
+   if(verified.has(id))return id;
+   let exists=true;try{await open(id);}catch(e){if(e.code!==404)throw e;exists=false;}
+   if(!exists){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},await key(pass,salt),enc.encode(plain));check();try{await req('',{version:1,id,count,createdAt:new Date().toISOString(),salt:b64(salt),iv:b64(iv),cipher:b64(cipher)});}catch(e){if(e.code!==409)throw e;}await open(id);}
+   verified.add(id);return id;
+  }
+  // Keep the existing independent backup even if automatic merging is blocked.
+  if(count)await save(modules,null);
+  const rows=[];let cursor='',pages=0;
+  do{if(++pages>100)throw Error('Demasiadas versiones');const p=await req(cursor?'?cursor='+encodeURIComponent(cursor):'');if(!Array.isArray(p.versions))throw Error('Listado incorrecto');rows.push(...p.versions);cursor=p.cursor||'';}while(cursor);
+  const versions=[],legacy=[];
+  for(const row of rows){
+   if(!/^[a-f0-9]{64}$/.test(row.id))throw Error('Identificador incompatible');
+   let d=graphCache.get(row.id);
+   if(!d){d=(await open(row.id)).d;graphCache.set(row.id,d);}
+   if(Object.hasOwn(d,'parents'))versions.push({id:row.id,parents:d.parents,modules:d.modules});
+   else legacy.push(d.modules);
+  }
+  if(baseline&&!versions.some(v=>v.id===baseline))throw Error('Base local aún no visible en el servidor');
+  if(!versions.length){
+   // Do not seed an incomplete first device when old copies contain other data.
+   if(legacy.some(old=>Object.entries(old).some(([k,v])=>!Object.hasOwn(modules,k)||!same(modules[k],v)))){
+    status.textContent='Copias conservadas. Hay versiones antiguas distintas; se requiere reconciliación inicial.';return;
+   }
+   if(!count){status.textContent='Sin módulos locales para copiar.';return;}
+  }
+  const plan=planModuleSync(versions,{parents:baseline?[baseline]:[],modules});
+  if(!plan.ok){status.textContent='Copias conservadas. Sincronización pendiente: '+plan.reason;return;}
+  const changes=Object.entries(plan.modules).filter(([k,v])=>!same(v,modules[k]));
+  if(keys.some(k=>Object.hasOwn(modules,k)&&!Object.hasOwn(plan.modules,k)))throw Error('No se permite borrar un almacén completo automáticamente');
+  for(const [k,v] of changes){const a=adapters[k];if(!a||!a.validate(v)||!a.canApply(before[k]))throw Error('Módulo ocupado o incompatible: '+k);}
+  const head=versions.find(v=>plan.parents.length===1&&v.id===plan.parents[0]);
+  const id=head&&same(head.modules,plan.modules)?head.id:await save(plan.modules,plan.parents);
+  check();
+  if(keys.some(k=>localStorage.getItem(k)!==before[k])||localStorage.getItem(BASE)!==baseline)throw Error('Cambios locales durante la sincronización');
+  for(const [k,v] of changes){if(!adapters[k].canApply(before[k]))throw Error('Módulo ocupado: '+k);}
+  for(const [k,v] of changes)adapters[k].adopt(v,before[k]);
+  if(id)localStorage.setItem(BASE,id);
+  status.textContent='Última sincronización: '+new Date().toLocaleTimeString('es-ES')+' · '+Object.keys(plan.modules).length+' almacenes verificados.';
  }catch(e){if(at===generation)status.textContent='Copia pendiente: '+e.message+'. Los datos locales se conservan.';}
  finally{busy=false;buttons.forEach(b=>b.disabled=false);}
 }
 buttons[0].onclick=()=>void run();buttons[1].onclick=()=>void run(true);
-session.subscribe(available=>{generation++;verified.clear();list.replaceChildren();if(available)void run();else status.textContent='Acceso cerrado.';});
+session.subscribe(available=>{generation++;verified.clear();graphCache.clear();list.replaceChildren();if(available)void run();else status.textContent='Acceso cerrado.';});
 window.addEventListener('online',()=>void run());
-setInterval(()=>{if(!document.hidden)void run();},300000);
+window.addEventListener('pageshow',()=>void run());
+window.addEventListener('focus',()=>void run());
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void run();});
+window.addEventListener('rumbo:assistant-changed',()=>void run());
+setInterval(()=>{if(!document.hidden)void run();},30000);
 if(session.available())void run();
 })();
