@@ -384,6 +384,18 @@ $('assistant-import').addEventListener('change',async e=>{
   render();note('Copia incorporada. No se reemplazaron tareas ni sesiones existentes.');
  }catch(err){note('No se pudo importar: '+err.message);}
 });
+
+(window.RumboModuleAdapters ||= Object.create(null))[KEY]=Object.freeze({
+ validate:value=>valid(value),
+ read:()=>({raw:savedRaw,value:JSON.parse(JSON.stringify(state)),locked}),
+ canApply:expected=>!locked&&savedRaw===expected&&localStorage.getItem(KEY)===expected&&!(((home.contains(document.activeElement)||prod.contains(document.activeElement))&&document.activeElement?.matches('input,textarea,select,[contenteditable=true]'))||!!state.timer),
+ adopt(value,expected){
+  if(!this.canApply(expected)||!valid(value))throw Error('Módulo ocupado o incompatible: '+KEY);
+  const serialized=JSON.stringify(value);
+  localStorage.setItem(KEY,serialized);savedRaw=serialized;state=value;
+  render();window.dispatchEvent(new Event('rumbo:assistant-changed'));
+ }
+});
 render();
 if(locked)note('Almacenamiento incompatible: no se sobrescribirán los datos existentes.');
 if(state.timer&&state.timer.startedAt!==null&&timerSeconds()>=state.timer.target)expiry();

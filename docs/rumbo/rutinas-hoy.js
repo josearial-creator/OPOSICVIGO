@@ -102,5 +102,17 @@ window.addEventListener('rumbo:assistant-changed',renderFocus);
 window.addEventListener('storage',e=>{if(e.key===KEY)message('Las rutinas han cambiado en otra pestaña. Recarga antes de editar.');if(e.key==='rumbo-asistente-v1')renderFocus();});
 if(locked){start.disabled=true;message('Existe un registro incompatible. No se modificará ni borrará automáticamente.');}
 render();
+
+(window.RumboModuleAdapters ||= Object.create(null))[KEY]=Object.freeze({
+ validate:value=>validStore(value),
+ read:()=>({raw:savedRaw,value:JSON.parse(JSON.stringify(state)),locked}),
+ canApply:expected=>!locked&&savedRaw===expected&&localStorage.getItem(KEY)===expected&&!(home.contains(document.activeElement)),
+ adopt(value,expected){
+  if(!this.canApply(expected)||!validStore(value))throw Error('Módulo ocupado o incompatible: '+KEY);
+  const serialized=JSON.stringify(value);
+  localStorage.setItem(KEY,serialized);savedRaw=serialized;state=value;
+  render();
+ }
+});
 window.RumboTodayRoutines=Object.freeze({snapshot:()=>({day:localDay(),routines:[...getDay().routines],pauses:getDay().pauses.length,locked})});
 })();

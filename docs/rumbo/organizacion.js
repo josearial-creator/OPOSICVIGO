@@ -250,6 +250,18 @@ $('org-import').addEventListener('change',async e=>{
   renderAll();notify();status('Copia incorporada sin sobrescribir proyectos y revisiones actuales.');
  }catch(err){status('No se pudo importar: '+err.message);}
 });
+
+(window.RumboModuleAdapters ||= Object.create(null))[KEY]=Object.freeze({
+ validate:value=>validate(value),
+ read:()=>({raw:savedRaw,value:JSON.parse(JSON.stringify(state)),locked}),
+ canApply:expected=>!locked&&savedRaw===expected&&localStorage.getItem(KEY)===expected&&!(projectsRoot.contains(document.activeElement)||metricsRoot.contains(document.activeElement)),
+ adopt(value,expected){
+  if(!this.canApply(expected)||!validate(value))throw Error('Módulo ocupado o incompatible: '+KEY);
+  const serialized=JSON.stringify(value);
+  localStorage.setItem(KEY,serialized);savedRaw=serialized;state=value;
+  renderAll();notify();
+ }
+});
 renderAll();notify();
 if(locked)status('Una copia de organización no se puede leer; no será sobrescrita.');
 })();
