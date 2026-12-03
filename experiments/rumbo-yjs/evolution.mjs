@@ -13,14 +13,13 @@ export function evolutionAdapter(runtime){
  const collections=Object.fromEntries(names.map(k=>[k,runtime.doc.getMap('evolution:'+k)]));
  function valid(k,v){if(!Object.hasOwn(validators,k)||!validators[k](v))throw Error('Invalid evolution record');}
  // Immutable records use a per-ID variant map. Differing imported records never silently overwrite.
- function insert(k,v){const map=collections[k];let entry=map.get(v.id);if(!entry){entry=new Y.Map();map.set(v.id,entry);}entry.set(canonical(v),structuredClone(v));}
- function list(k){const result=[],conflicts=[];for(const [id,entry] of collections[k]){
- const variants=[...entry.values()];if(variants.length!==1){conflicts.push({id,variants});continue;}const record=structuredClone(variants[0]);if(k==='goals'){const progress=runtime.doc.getMap('evolution:goal-progress').get(id);if(typeof progress==='boolean')record.done=progress;}result.push(record);
+ function insert(k,v){const map=collections[k];map.set(JSON.stringify([v.id,canonical(v)]),structuredClone(v));}
+ function list(k){const result=[],conflicts=[];const grouped=new Map();for(const v of collections[k].values()){if(!grouped.has(v.id))grouped.set(v.id,[]);grouped.get(v.id).push(v);}for(const [id,variants] of grouped){if(variants.length!==1){conflicts.push({id,variants});continue;}const record=structuredClone(variants[0]);if(k==='goals'){const progress=runtime.doc.getMap('evolution:goal-progress').get(id);if(typeof progress==='boolean')record.done=progress;}result.push(record);
  }return {records:result,conflicts};}
  return {
  read(){const data={version:1,draft:null},conflicts=[];for(const k of names){const r=list(k);data[k]=r.records;conflicts.push(...r.conflicts.map(c=>({collection:k,...c})));}return {data,conflicts};},
  async importInitial(d){if(d?.version!==1||names.some(k=>!Array.isArray(d[k])||d[k].some(v=>!validators[k](v))||new Set(d[k].map(v=>v.id)).size!==d[k].length)||names.some(k=>collections[k].size))throw Error('Invalid initial evolution data');if(d.draft!==null&&d.draft!==undefined)throw Error('Keep unfinished training draft separately');await runtime.save(()=>{for(const k of names)for(const v of d[k])insert(k,v);});},
- async add(k,v){valid(k,v);if(collections[k].has(v.id))throw Error('Duplicate evolution record');await runtime.save(()=>insert(k,v));},
- async setGoalDone(goalId,done){if(typeof done!=='boolean'||!collections.goals.has(goalId)||collections.goals.get(goalId).size!==1)throw Error('Unknown or conflicting goal');await runtime.save(()=>runtime.doc.getMap('evolution:goal-progress').set(goalId,done));}
+ async add(k,v){valid(k,v);if([...collections[k].values()].some(x=>x.id===v.id))throw Error('Duplicate evolution record');await runtime.save(()=>insert(k,v));},
+ async setGoalDone(goalId,done){if(typeof done!=='boolean'||[...collections.goals.values()].filter(x=>x.id===goalId).length!==1)throw Error('Unknown or conflicting goal');await runtime.save(()=>runtime.doc.getMap('evolution:goal-progress').set(goalId,done));}
  };
 }
