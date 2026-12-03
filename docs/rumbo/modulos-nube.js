@@ -7,6 +7,8 @@ const keys=['rumbo-asistente-v1','rumbo-organizacion-v1','rumbo-rutinas-hoy-v1',
 const panel=document.createElement('section');
 panel.innerHTML='<h3>Copias automáticas de módulos</h3><p role="status" aria-live="polite">Abre el acceso privado.</p><button type="button" class="button secondary">Crear copia ahora</button><button type="button" class="button secondary">Consultar versiones remotas</button><ul></ul>';
 root.append(panel);
+const initial=document.createElement('section');initial.hidden=true;panel.append(initial);
+let initialApproval=null;
 const status=panel.querySelector('p'),buttons=panel.querySelectorAll('button'),list=panel.querySelector('ul');
 const api='https://rumbo-entrenador.jose-arial.workers.dev/modules',enc=new TextEncoder(),dec=new TextDecoder();
 let busy=false,generation=0;const verified=new Set(),graphCache=new Map();
@@ -55,7 +57,9 @@ async function run(browse=false){
   const adapters=window.RumboModuleAdapters||{};
   const before=Object.fromEntries(keys.map(k=>[k,localStorage.getItem(k)]));
   const baseline=localStorage.getItem(BASE);
-  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  const stable=x=>Array.isArray(x)?'['+x.map(stable).join(',')+']':x&&typeof x==='object'?'{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+stable(x[k])).join(',')+'}':JSON.stringify(x);
+  const same=(a,b)=>stable(a)===stable(b);
+  initial.hidden=true;
   async function save(mods,parents){
    const count=Object.keys(mods).length;if(!count)return null;
    const plain=JSON.stringify({version:1,modules:mods,...(parents?{parents}: {})}),id=await hash(plain);
@@ -77,14 +81,40 @@ async function run(browse=false){
    else legacy.push(d.modules);
   }
   if(baseline&&!versions.some(v=>v.id===baseline))throw Error('Base local aún no visible en el servidor');
+  let plan;
   if(!versions.length){
-   // Do not seed an incomplete first device when old copies contain other data.
-   if(legacy.some(old=>Object.entries(old).some(([k,v])=>!Object.hasOwn(modules,k)||!same(modules[k],v)))){
-    status.textContent='Copias conservadas. Hay versiones antiguas distintas; se requiere reconciliación inicial.';return;
+   // Legacy snapshots have no ancestry: absence might be deletion, not a missing record.
+   const candidates={...modules},conflicts=[];
+   for(const k of keys){
+    const choices=[];
+    for(const old of legacy){if(Object.hasOwn(old,k)&&!choices.some(v=>same(v,old[k])))choices.push(old[k]);}
+    if(Object.hasOwn(modules,k)&&!choices.some(v=>same(v,modules[k])))choices.push(modules[k]);
+    if(choices.length===1)candidates[k]=choices[0];
+    else if(choices.length>1)conflicts.push({k,choices});
    }
-   if(!count){status.textContent='Sin módulos locales para copiar.';return;}
-  }
-  const plan=planModuleSync(versions,{parents:baseline?[baseline]:[],modules});
+   if(conflicts.length){
+    const fingerprint=await hash(stable({modules,conflicts,legacy}));
+    if(initialApproval?.fingerprint!==fingerprint){
+     initial.replaceChildren();
+     const intro=document.createElement('p');intro.textContent='Inicio de sincronización: existen copias antiguas diferentes. Selecciona la versión inicial de cada módulo; todas las copias anteriores seguirán disponibles.';initial.append(intro);
+     const selections=[];
+     const names={'rumbo-asistente-v1':'Mi día, tareas y productividad','rumbo-organizacion-v1':'Proyectos','rumbo-rutinas-hoy-v1':'Rutinas','rumbo-mi-camino-v1':'Mi camino'};
+     for(const {k,choices} of conflicts){
+      const label=document.createElement('label');label.textContent=names[k]||k;
+      const select=document.createElement('select'),placeholder=document.createElement('option');placeholder.value='';placeholder.textContent='Selecciona una versión';select.append(placeholder);
+      choices.forEach((v,i)=>{const option=document.createElement('option');option.value=String(i);const totals=Object.entries(v).filter(([,x])=>Array.isArray(x)||x&&typeof x==='object'&&Object.hasOwn(x,'days')).map(([name,x])=>name+': '+(Array.isArray(x)?x.length:Object.keys(x.days).length)).join(', ');option.textContent=(same(v,modules[k])?'Actual en este dispositivo':'Copia remota '+(i+1))+(totals?' · '+totals:'');select.append(option);});
+      const preview=document.createElement('pre');preview.hidden=true;const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Ver contenido de la versión seleccionada';details.append(summary,preview);
+      select.onchange=()=>{preview.hidden=select.value==='';preview.textContent=select.value===''?'':JSON.stringify(choices[Number(select.value)],null,2);};
+      label.append(select);initial.append(label,details);selections.push({k,choices,select});
+     }
+     const apply=document.createElement('button');apply.type='button';apply.textContent='Confirmar versiones iniciales';apply.onclick=()=>{if(selections.some(x=>x.select.value===''))return;if(!confirm('¿Confirmar estas versiones iniciales? Las copias anteriores no se borrarán.'))return;initialApproval={fingerprint,selected:Object.fromEntries(selections.map(x=>[x.k,x.choices[Number(x.select.value)]]))};void run();};initial.append(apply);initial.hidden=false;
+     status.textContent='Copias conservadas. Selección inicial necesaria solo para módulos con versiones antiguas incompatibles.';return;
+    }
+    Object.assign(candidates,initialApproval.selected);
+   }
+   if(!Object.keys(candidates).length){status.textContent='Sin módulos locales para copiar.';return;}
+   plan={ok:true,modules:candidates,parents:[]};
+  }else plan=planModuleSync(versions,{parents:baseline?[baseline]:[],modules});
   if(!plan.ok){status.textContent='Copias conservadas. Sincronización pendiente: '+plan.reason;return;}
   const changes=Object.entries(plan.modules).filter(([k,v])=>!same(v,modules[k]));
   if(keys.some(k=>Object.hasOwn(modules,k)&&!Object.hasOwn(plan.modules,k)))throw Error('No se permite borrar un almacén completo automáticamente');
@@ -95,13 +125,13 @@ async function run(browse=false){
   if(keys.some(k=>localStorage.getItem(k)!==before[k])||localStorage.getItem(BASE)!==baseline)throw Error('Cambios locales durante la sincronización');
   for(const [k,v] of changes){if(!adapters[k].canApply(before[k]))throw Error('Módulo ocupado: '+k);}
   for(const [k,v] of changes)adapters[k].adopt(v,before[k]);
-  if(id)localStorage.setItem(BASE,id);
+  if(id){localStorage.setItem(BASE,id);initialApproval=null;}
   status.textContent='Última sincronización: '+new Date().toLocaleTimeString('es-ES')+' · '+Object.keys(plan.modules).length+' almacenes verificados.';
  }catch(e){if(at===generation)status.textContent='Copia pendiente: '+e.message+'. Los datos locales se conservan.';}
  finally{busy=false;buttons.forEach(b=>b.disabled=false);}
 }
 buttons[0].onclick=()=>void run();buttons[1].onclick=()=>void run(true);
-session.subscribe(available=>{generation++;verified.clear();graphCache.clear();list.replaceChildren();if(available)void run();else status.textContent='Acceso cerrado.';});
+session.subscribe(available=>{generation++;verified.clear();graphCache.clear();initialApproval=null;initial.replaceChildren();initial.hidden=true;list.replaceChildren();if(available)void run();else status.textContent='Acceso cerrado.';});
 window.addEventListener('online',()=>void run());
 window.addEventListener('pageshow',()=>void run());
 window.addEventListener('focus',()=>void run());
