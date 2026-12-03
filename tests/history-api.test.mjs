@@ -91,3 +91,22 @@ test('Mi evolución: espacio separado, autenticado y sin borrado',async()=>{
  assert.equal((await worker.fetch(authenticated('GET','/evolution',null,{Origin:'https://evil.test'}),env)).status,403);
  assert.equal(kv.rows.size,2);
 });
+
+test('Módulos: copias privadas aisladas, inmutables y con CORS de Pages',async()=>{
+ const kv=memoryKv(),pages='https://rumbo-moderno-pruebas.pages.dev',env={NOTES_KV:kv,RUMBO_ACCESS_TOKEN:token,ALLOWED_ORIGIN:origin+','+pages};
+ const call=(method,path,body,headers={})=>worker.fetch(authenticated(method,path,body,{Origin:pages,...headers}),env);
+ const backup={...version,count:4};
+ assert.equal((await call('POST','/history',version)).status,201);
+ assert.equal((await call('POST','/evolution',{...version,count:15})).status,201);
+ assert.equal((await call('POST','/modules',backup)).status,201);
+ assert.equal((await call('POST','/modules',backup)).status,200);
+ assert.equal((await call('POST','/modules',{...backup,count:3})).status,409);
+ assert.deepEqual((await (await call('GET','/modules/'+id)).json()).snapshot,backup);
+ assert.deepEqual((await (await call('GET','/modules')).json()).versions,[{id,count:4,createdAt:version.createdAt}]);
+ assert.equal((await call('DELETE','/modules/'+id)).status,405);
+ assert.equal((await call('GET','/modules',null,{Authorization:'Bearer incorrecto'})).status,401);
+ assert.equal((await call('GET','/modules',null,{Origin:'https://evil.test'})).status,403);
+ assert.equal((await call('OPTIONS','/modules')).headers.get('Access-Control-Allow-Origin'),pages);
+ assert.equal((await call('POST','/modules',{...backup,plain:'private'})).status,400);
+ assert.equal(kv.rows.size,3);
+});
