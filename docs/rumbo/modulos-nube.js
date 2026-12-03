@@ -1,0 +1,46 @@
+(() => {
+'use strict';
+const root=document.getElementById('copias-rumbo'),session=window.RumboSession;
+if(!root||!session)return;
+const keys=['rumbo-asistente-v1','rumbo-organizacion-v1','rumbo-rutinas-hoy-v1','rumbo-mi-camino-v1'];
+const panel=document.createElement('section');
+panel.innerHTML='<h3>Copias automáticas de módulos</h3><p role="status" aria-live="polite">Abre el acceso privado.</p><button type="button" class="button secondary">Crear copia ahora</button><button type="button" class="button secondary">Consultar versiones remotas</button><ul></ul>';
+root.after(panel);
+const status=panel.querySelector('p'),buttons=panel.querySelectorAll('button'),list=panel.querySelector('ul');
+const api='https://rumbo-entrenador.jose-arial.workers.dev/modules',enc=new TextEncoder(),dec=new TextDecoder();
+let busy=false,generation=0;const verified=new Set();
+const b64=x=>{let s='';const a=new Uint8Array(x);for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode(...a.subarray(i,i+8192));return btoa(s);};
+const un64=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
+const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(s))),x=>x.toString(16).padStart(2,'0')).join('');
+async function key(pass,salt){const master=await crypto.subtle.importKey('raw',enc.encode(pass),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:310000,hash:'SHA-256'},master,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);}
+function snapshot(){const modules={};for(const k of keys){const raw=localStorage.getItem(k);if(raw===null)continue;const v=JSON.parse(raw);if(!v||v.version!==1)throw Error('Formato local incompatible: '+k);modules[k]=v;}return modules;}
+async function run(browse=false){
+ if(!session.available()){status.textContent='Abre el acceso privado para guardar las copias.';return;}
+ if(busy||!navigator.onLine)return;busy=true;buttons.forEach(b=>b.disabled=true);
+ const pass=session.use(),at=generation;
+ const check=()=>{if(at!==generation||!session.available()||session.use()!==pass)throw Error('Sesión cerrada');};
+ async function req(path='',body){check();const r=await fetch(api+path,{method:body?'POST':'GET',headers:{Authorization:'Rumbo '+b64(enc.encode(pass)),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store',signal:AbortSignal.timeout(30000)});check();if(!r.ok){const e=Error('Servidor HTTP '+r.status);e.code=r.status;throw e;}return r.json();}
+ async function open(id){const {snapshot:s}=await req('/'+id);if(!s||s.id!==id||s.version!==1)throw Error('Copia incompatible');const plain=dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:un64(s.iv)},await key(pass,un64(s.salt)),un64(s.cipher)));if(await hash(plain)!==id)throw Error('Integridad incorrecta');const d=JSON.parse(plain);if(d.version!==1||!d.modules||Object.keys(d.modules).some(k=>!keys.includes(k))||Object.keys(d.modules).length!==s.count)throw Error('Contenido no válido');check();return {plain,d};}
+ try{
+  if(browse){
+   const rows=[];let cursor='',pages=0;
+   do{if(++pages>100)throw Error('Demasiadas versiones');const p=await req(cursor?'?cursor='+encodeURIComponent(cursor):'');if(!Array.isArray(p.versions))throw Error('Listado incorrecto');rows.push(...p.versions);cursor=p.cursor||'';}while(cursor);
+   list.replaceChildren();for(const v of rows.sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))).slice(0,30)){if(!/^[a-f0-9]{64}$/.test(v.id))continue;const li=document.createElement('li'),b=document.createElement('button');b.type='button';b.textContent='Exportar copia cifrada '+(v.createdAt||v.id.slice(0,8));b.onclick=async()=>{if(!session.available()||session.use()!==pass||at!==generation)return;try{const {snapshot:s}=await req('/'+v.id);await open(v.id);const u=URL.createObjectURL(new Blob([JSON.stringify(s)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='rumbo-modulos-'+v.id+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),2000);}catch(e){status.textContent='Exportación no confirmada: '+e.message;}};li.append(b);list.append(li);}
+   status.textContent=rows.length+' versiones remotas; ninguna ha sustituido tus datos locales.';return;
+  }
+  const modules=snapshot(),count=Object.keys(modules).length;if(!count){status.textContent='Sin módulos locales para copiar.';return;}
+  const plain=JSON.stringify({version:1,modules}),id=await hash(plain);
+  if(verified.has(id)){status.textContent='Copia de módulos ya verificada en esta sesión.';return;}
+  status.textContent='Verificando copia cifrada…';
+  let exists=true;try{await open(id);}catch(e){if(e.code!==404)throw e;exists=false;}
+  if(!exists){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},await key(pass,salt),enc.encode(plain));check();try{await req('',{version:1,id,count,createdAt:new Date().toISOString(),salt:b64(salt),iv:b64(iv),cipher:b64(cipher)});}catch(e){if(e.code!==409)throw e;}await open(id);}
+  verified.add(id);status.textContent='Copia cifrada verificada de '+count+' almacenes locales. No se han reemplazado registros.';
+ }catch(e){if(at===generation)status.textContent='Copia pendiente: '+e.message+'. Los datos locales se conservan.';}
+ finally{busy=false;buttons.forEach(b=>b.disabled=false);}
+}
+buttons[0].onclick=()=>void run();buttons[1].onclick=()=>void run(true);
+session.subscribe(available=>{generation++;verified.clear();list.replaceChildren();if(available)void run();else status.textContent='Acceso cerrado.';});
+window.addEventListener('online',()=>void run());
+setInterval(()=>{if(!document.hidden)void run();},300000);
+if(session.available())void run();
+})();
