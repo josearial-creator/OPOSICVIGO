@@ -78,3 +78,16 @@ test('paginación KV no trunca un historial de muchas versiones',async()=>{
  }while(cursor);
  assert.equal(all.length,132);
 });
+
+test('Mi evolución: espacio separado, autenticado y sin borrado',async()=>{
+ const kv=memoryKv(),env={NOTES_KV:kv,RUMBO_ACCESS_TOKEN:token,ALLOWED_ORIGIN:origin};
+ assert.equal((await worker.fetch(authenticated('POST','/history',version),env)).status,201);
+ assert.equal((await worker.fetch(authenticated('POST','/evolution',{...version,count:15}),env)).status,201);
+ assert.equal((await (await worker.fetch(authenticated('GET','/history/'+id),env)).json()).snapshot.count,132);
+ assert.equal((await (await worker.fetch(authenticated('GET','/evolution/'+id),env)).json()).snapshot.count,15);
+ assert.equal((await worker.fetch(authenticated('POST','/evolution',{...version,count:16}),env)).status,409);
+ assert.equal((await worker.fetch(authenticated('DELETE','/evolution/'+id),env)).status,405);
+ assert.equal((await worker.fetch(authenticated('GET','/evolution',null,{Authorization:'Bearer incorrecto'}),env)).status,401);
+ assert.equal((await worker.fetch(authenticated('GET','/evolution',null,{Origin:'https://evil.test'}),env)).status,403);
+ assert.equal(kv.rows.size,2);
+});
