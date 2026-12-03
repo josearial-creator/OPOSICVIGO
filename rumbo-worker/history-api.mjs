@@ -10,8 +10,8 @@ const valid=v=>v&&typeof v==='object'&&!Array.isArray(v)&&
  b64(v.salt)&&v.salt.length===24&&b64(v.iv)&&v.iv.length===16&&
  b64(v.cipher)&&v.cipher.length>=24&&v.cipher.length<=6000000;
 export async function historyApi(request,env,path){
- const route=path.startsWith('/evolution')?'/evolution':'/history';
- const PREFIX=route==='/evolution'?'private-evolution/v1/owner/':'private-history/v1/owner/';
+ const route=path.startsWith('/modules')?'/modules':path.startsWith('/evolution')?'/evolution':'/history';
+ const PREFIX=route==='/modules'?'private-modules/v1/owner/':route==='/evolution'?'private-evolution/v1/owner/':'private-history/v1/owner/';
  if(!env.NOTES_KV)return json(503,{error:'Almacén privado no configurado. No se ha guardado nada.'});
  const suffix=path.slice(route.length),id=suffix.startsWith('/')?suffix.slice(1):'';
  if(suffix&&(!validId(id)||suffix!=='/'+id))return json(404,{error:'Archivo no encontrado'});
