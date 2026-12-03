@@ -11,6 +11,8 @@ test('remote deletion and independent local edit merge without resurrection',()=
  assert.equal(result.ok,true);assert.deepEqual(JSON.parse(JSON.stringify(result.modules)),modules([{...other,done:true}]));
 });
 test('unknown parent rejected',()=>assert.throws(()=>planModuleSync([{...base,parents:[c]}],{parents:[],modules:{}})));
-test('divergent remote heads preserved',()=>assert.equal(planModuleSync([base,{...base,id:b,parents:[a]},{...base,id:c,parents:[a]}],{parents:[a],modules:base.modules}).ok,false));
+test('identical divergent remote heads converge',()=>{const r=planModuleSync([base,{...base,id:b,parents:[a]},{...base,id:c,parents:[a]}],{parents:[a],modules:base.modules});assert.equal(r.ok,true);assert.deepEqual(r.parents,[b,c]);});
+test('independent remote edits converge',()=>{const r=planModuleSync([base,{id:b,parents:[a],modules:modules([{...task,done:true},other])},{id:c,parents:[a],modules:modules([task,{...other,done:true}])}],{parents:[a],modules:base.modules});assert.equal(r.ok,true);assert.equal(r.modules['rumbo-asistente-v1'].items.every(x=>x.done),true);});
+test('incompatible divergent remote edits remain blocked',()=>{const r=planModuleSync([base,{id:b,parents:[a],modules:modules([{...task,text:'B'},other])},{id:c,parents:[a],modules:modules([{...task,text:'C'},other])}],{parents:[a],modules:base.modules});assert.equal(r.ok,false);});
 test('first device imports absent module',()=>assert.equal(planModuleSync([base],{parents:[],modules:{}}).ok,true));
 test('initial incompatible states do not overwrite',()=>assert.equal(planModuleSync([base],{parents:[],modules:modules([])}).ok,false));
