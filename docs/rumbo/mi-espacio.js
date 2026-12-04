@@ -77,6 +77,7 @@ function persistDraft(value){
   const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},sessionKey,enc.encode(payload));
   const salt=bytesTo64(sessionSalt);
   localStorage.setItem('rumbo-mi-espacio-draft-v1',JSON.stringify({format:2,salt,iv:bytesTo64(iv),cipher:bytesTo64(cipher)}));
+  window.dispatchEvent(new Event('rumbo:private-draft-saved'));
  });
  return saveQueue;
 }
