@@ -27,6 +27,10 @@ export async function handle(request,sql){
    if(length<28)return Response.json({error:'Invalid encrypted update'},{status:400});
    const id=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),b=>b.toString(16).padStart(2,'0')).join('');
    let encoded='';for(let i=0;i<data.length;i+=8192)encoded+=String.fromCharCode(...data.subarray(i,i+8192));
+    const existing=sql.exec('SELECT seq FROM updates WHERE id=?',id).toArray();
+   if(existing.length)return Response.json({id,seq:existing[0].seq});
+   const usage=sql.exec('SELECT COUNT(*) AS count, COALESCE(SUM(length(envelope)),0) AS bytes FROM updates').one();
+   if(usage.count>=10000||usage.bytes+Math.ceil(data.length/3)*4>64*1024*1024)return Response.json({error:'Experimental storage quota reached'},{status:507});
    sql.exec('INSERT OR IGNORE INTO updates(id,envelope) VALUES (?,?)',id,btoa(encoded));
    const row=sql.exec('SELECT seq FROM updates WHERE id=?',id).one();
    return Response.json({id,seq:row.seq});
