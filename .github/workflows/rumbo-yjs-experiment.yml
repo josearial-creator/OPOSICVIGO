@@ -53,6 +53,8 @@ jobs:
         run: npx --no-install esbuild rehearsal-ui.mjs --bundle --platform=browser --format=esm --outfile=rehearsal.bundle.mjs
       - name: Exercise actual Chromium storage and synchronization
         run: node browser-check.mjs
+      - name: Verify portable recovery UI in separate browser contexts
+        run: node rehearsal-browser-check.mjs
       - name: Compile isolated Worker without publishing
         working-directory: rumbo-worker
         run: |
