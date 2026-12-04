@@ -7,7 +7,8 @@ const sources={
  'rumbo-rutinas-hoy-v1':['days'],
  'rumbo-mi-camino-v1':['days'],
  'rumbo-historial-importado-v1':['entries'],
- 'rumbo-replica-v1':['favorites','notes']
+ 'rumbo-replica-v1':['favorites','notes'],
+ 'rumbo-preparacion-v1':['units','totals']
 };
 const pending={
  'rumbo-asistente-v1':['priorityIds','energy','event','timer'],
@@ -32,8 +33,8 @@ async function previewLegacy(storage){
  return {version:1,rows,manualSources:['Mi espacio: server notes and local encrypted drafts','Observatorio: unlocked vault export','Training and practice stores','Server-only records and synced favorites'],ready:false};
 }
 
-const labels={'rumbo-asistente-v1':'Mi día, tareas y concentración','rumbo-organizacion-v1':'Proyectos y planificación','rumbo-evolucion-v1':'Diario y Mi evolución','rumbo-rutinas-hoy-v1':'Rutinas','rumbo-mi-camino-v1':'Mi camino','rumbo-historial-importado-v1':'Historial recuperado','rumbo-replica-v1':'Favoritos y anotaciones locales'};
-const fieldLabels={items:'tareas',sessions:'sesiones',priorityIds:'prioridades',energy:'energía',event:'evento',timer:'temporizador',projects:'proyectos',reviews:'revisiones',plans:'planes',parks:'actividades aparcadas',real:'situaciones',goals:'objetivos',draft:'borradores',days:'días',entries:'registros',favorites:'favoritos',notes:'anotaciones'};
+const labels={'rumbo-asistente-v1':'Mi día, tareas y concentración','rumbo-organizacion-v1':'Proyectos y planificación','rumbo-evolucion-v1':'Diario y Mi evolución','rumbo-rutinas-hoy-v1':'Rutinas','rumbo-mi-camino-v1':'Mi camino','rumbo-historial-importado-v1':'Historial recuperado','rumbo-replica-v1':'Favoritos y anotaciones locales','rumbo-preparacion-v1':'Mi preparación'};
+const fieldLabels={units:'registros de estudio',totals:'temarios configurados',items:'tareas',sessions:'sesiones',priorityIds:'prioridades',energy:'energía',event:'evento',timer:'temporizador',projects:'proyectos',reviews:'revisiones',plans:'planes',parks:'actividades aparcadas',real:'situaciones',goals:'objetivos',draft:'borradores',days:'días',entries:'registros',favorites:'favoritos',notes:'anotaciones'};
 function attach(){
  const root=document.getElementById('copias-rumbo');if(!root||document.getElementById('rumbo-migration-preview'))return;
  const section=document.createElement('section');section.id='rumbo-migration-preview';section.className='install-area';
