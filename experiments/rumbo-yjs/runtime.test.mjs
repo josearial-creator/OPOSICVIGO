@@ -57,3 +57,9 @@ test('second tab cannot open the same local database; closing releases its lock'
   await reopened.close();assert.equal(env.held.size,0);assert.equal(env.timers.size,0);
  }finally{await f.close();}
 });
+
+test('local-only migration never contacts network and persists across reopening',async()=>{
+ const env=environment(),metadata=newKeyMetadata(),options={name:'local-only-migration-test',passphrase:'synthetic local migration passphrase',metadata,localOnly:true,win:env.win,fetcher:()=>{throw Error('Network forbidden');}};
+ let runtime=await openRuntime(options);
+ try{await runtime.save(d=>d.getMap('archive').set('note','synthetic local record'));assert.equal(env.timers.size,0);await runtime.close();runtime=await openRuntime(options);assert.equal(runtime.doc.getMap('archive').get('note'),'synthetic local record');assert.equal(env.timers.size,0);}finally{await runtime.close();}
+});
