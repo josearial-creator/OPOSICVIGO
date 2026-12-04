@@ -2,7 +2,7 @@
 'use strict';
 const root=document.getElementById('copias-rumbo'),session=window.RumboSession;
 if(!root||!session)return;
-const keys=['rumbo-asistente-v1','rumbo-organizacion-v1','rumbo-rutinas-hoy-v1','rumbo-mi-camino-v1'];
+const keys=['rumbo-asistente-v1','rumbo-organizacion-v1','rumbo-rutinas-hoy-v1','rumbo-mi-camino-v1','rumbo-preparacion-v1'];
 const panel=document.createElement('section');
 panel.innerHTML='<h3>Copias automáticas de módulos</h3><p role="status" aria-live="polite">Abre el acceso privado.</p><button type="button" class="button secondary">Crear copia ahora</button><button type="button" class="button secondary">Consultar versiones remotas</button><ul></ul>';
 root.append(panel);
@@ -15,6 +15,7 @@ const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-25
 async function key(pass,salt){const master=await crypto.subtle.importKey('raw',enc.encode(pass),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:310000,hash:'SHA-256'},master,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);}
 function snapshot(){const modules={};for(const k of keys){const raw=localStorage.getItem(k);if(raw===null)continue;const v=JSON.parse(raw);if(!validModule(k,v))throw Error('Formato local incompatible: '+k);modules[k]=v;}return modules;}
 function validModule(k,v){
+ if(k==='rumbo-preparacion-v1')return !!v&&Array.isArray(v.units)&&v.units.length<=20000&&v.units.every(x=>x&&typeof x.unit==='string'&&x.unit.length>0&&x.unit.length<=200&&Array.isArray(x.exams)&&x.exams.length>0&&x.exams.every(i=>Number.isInteger(i)&&i>=0&&i<5)&&Number.isInteger(x.level)&&x.level>=0&&x.level<=4&&typeof x.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&typeof (x.notes??'')==='string'&&(x.notes??'').length<=2000)&&v.totals&&typeof v.totals==='object'&&!Array.isArray(v.totals)&&Object.entries(v.totals).every(([i,n])=>/^[0-4]$/.test(i)&&Number.isInteger(n)&&n>=1&&n<=100000);
  if(!v||v.version!==1)return false;
  if(k==='rumbo-asistente-v1')return Array.isArray(v.items)&&Array.isArray(v.sessions)&&Array.isArray(v.priorityIds);
  if(k==='rumbo-organizacion-v1')return ['projects','reviews','plans','parks'].every(x=>Array.isArray(v[x]));
@@ -61,7 +62,12 @@ async function run(browse=false){
 }
 buttons[0].onclick=()=>void run();buttons[1].onclick=()=>void run(true);
 session.subscribe(available=>{generation++;verified.clear();list.replaceChildren();if(available)void run();else status.textContent='Acceso cerrado.';});
+let pendingTimer=null;
+function schedule(){if(pendingTimer!==null)return;pendingTimer=setTimeout(()=>{pendingTimer=null;void run();},2500);}
+for(const event of ['rumbo:assistant-changed','rumbo:projects-updated','rumbo:preparation-saved'])window.addEventListener(event,schedule);
 window.addEventListener('online',()=>void run());
-setInterval(()=>{if(!document.hidden)void run();},300000);
+window.addEventListener('focus',()=>void run());
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void run();});
+setInterval(()=>{if(!document.hidden)void run();},60000);
 if(session.available())void run();
 })();
