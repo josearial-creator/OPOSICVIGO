@@ -1,5 +1,5 @@
 // Immutable encrypted-runtime archive of explicitly allowed legacy data stores.
-export const LEGACY_KEYS=Object.freeze(['rumbo-replica-v1','rumbo-asistente-v1','rumbo-organizacion-v1','rumbo-evolucion-v1','rumbo-historial-importado-v1','rumbo-rutinas-hoy-v1','rumbo-mi-camino-v1']);
+export const LEGACY_KEYS=Object.freeze(['rumbo-replica-v1','rumbo-asistente-v1','rumbo-organizacion-v1','rumbo-evolucion-v1','rumbo-historial-importado-v1','rumbo-rutinas-hoy-v1','rumbo-mi-camino-v1','rumbo-observatorio-encrypted-v1','rumbo-mi-espacio-draft-v1']);
 const hash=async raw=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw))),x=>x.toString(16).padStart(2,'0')).join('');
 export function legacyArchive(runtime){
  const map=runtime.doc.getMap('migration:legacy-archive');
