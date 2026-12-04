@@ -60,7 +60,7 @@ async function run(browse=false){
   if(verified.has(id)){status.textContent='Copia de módulos ya verificada en esta sesión.';return;}
   status.textContent='Verificando copia cifrada…';
   let exists=true;try{await open(id);}catch(e){if(e.code!==404)throw e;exists=false;}
-  if(!exists){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},await key(pass,salt),enc.encode(plain));check();try{await req('',{version:1,id,count,createdAt:new Date().toISOString(),salt:b64(salt),iv:b64(iv),cipher:b64(cipher)});}catch(e){if(e.code!==409)throw e;}await open(id);}
+  if(!exists){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},await key(pass,salt),enc.encode(plain));check();try{await req('',{version:1,id,count,createdAt:new Date().toISOString(),salt:b64(salt),iv:b64(iv),cipher:b64(cipher)});}catch(e){if(e.code!==409)throw e;}for(let attempt=0;;attempt++){try{await open(id);break;}catch(e){if(e.code!==404||attempt>=4)throw e;await new Promise(r=>setTimeout(r,2000*(attempt+1)));check();}}}
   verified.add(id);status.textContent='Copia cifrada verificada de '+count+' almacenes locales. No se han reemplazado registros.';
  }catch(e){if(at===generation)status.textContent='Copia pendiente: '+e.message+'. Los datos locales se conservan.';}
  finally{busy=false;buttons.forEach(b=>b.disabled=false);}
@@ -69,7 +69,7 @@ buttons[0].onclick=()=>void run();buttons[1].onclick=()=>void run(true);
 session.subscribe(available=>{generation++;verified.clear();list.replaceChildren();if(available)void run();else status.textContent='Acceso cerrado.';});
 let pendingTimer=null;
 function schedule(){if(pendingTimer!==null)return;pendingTimer=setTimeout(()=>{pendingTimer=null;void run();},2500);}
-for(const event of ['rumbo:assistant-changed','rumbo:projects-updated','rumbo:preparation-saved','rumbo:study-updated','rumbo:observatory-saved'])window.addEventListener(event,schedule);
+for(const event of ['rumbo:assistant-changed','rumbo:projects-updated','rumbo:preparation-saved','rumbo:study-updated','rumbo:observatory-saved','rumbo:private-draft-saved','rumbo:replica-saved'])window.addEventListener(event,schedule);
 window.addEventListener('online',()=>void run());
 window.addEventListener('focus',()=>void run());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void run();});
