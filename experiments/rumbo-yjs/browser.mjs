@@ -1,5 +1,6 @@
 import {openRuntime} from './runtime.mjs';
 import {modules} from './modules.mjs';
+import {importRuntime} from './import-runtime.mjs';
 const $=id=>document.getElementById(id);
 const status=t=>{$('status').textContent=t;};
 const controls=()=>document.querySelectorAll('input,button');
@@ -10,6 +11,14 @@ let bridge;
 const metadata={version:1,algorithm:'PBKDF2-SHA256',iterations:600000,salt:Array(16).fill(42)};
 async function boot(){
  const runtime=await openRuntime({name:'rumbo-yjs-browser-synthetic-v1',passphrase:'synthetic browser laboratory only',metadata,token:'synthetic-browser-token-not-production',endpoint:new URL('./updates',location.href).href,onStatus:s=>status(s==='verified'?'Sincronización verificada':s==='pending'?'Cambios locales; sincronización pendiente':'Sincronizando…')});
+ // Explicitly synthetic fixture; never access production localStorage keys.
+ if(new URLSearchParams(location.search).get('seed')==='synthetic'&&runtime.doc.getMap('migration:initial').get('completed')!==true){
+  const fixture={
+   'rumbo-asistente-v1':JSON.stringify({items:[{id:'legacy-task',text:'Tarea anterior migrada',done:false}],sessions:[]}),
+   'rumbo-evolucion-v1':JSON.stringify({version:1,draft:null,real:[{id:'legacy-diary',date:'2026-01-01',context:'Anotación anterior migrada',response:'',felt:'',improve:''}],sessions:[],goals:[]})
+  };
+  await importRuntime(runtime,{getItem:k=>fixture[k]??null},{initialAuthority:true});
+ }
  bridge=modules(runtime);
  function render(){
   const data=bridge.snapshot();
