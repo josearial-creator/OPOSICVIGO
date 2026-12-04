@@ -11,7 +11,7 @@ const K=['rumbo-asistente-v1','rumbo-organizacion-v1','rumbo-rutinas-hoy-v1','ru
 const assistant={version:1,items:[],sessions:[],priorityIds:[]};
 const org={version:1,projects:[],reviews:[],plans:[],parks:[]};
 const days={version:1,days:{}};
-async function fixture({mutate=false,damage=false,history=false,recover=false,cancel=false,appears=false,records=false}={}){
+async function fixture({mutate=false,damage=false,history=false,recover=false,cancel=false,appears=false,records=false,invalidPlan=false}={}){
  const pass='synthetic only',enc=new TextEncoder(),plain=JSON.stringify({version:1,modules:{[K[0]]:assistant,[K[1]]:org,[K[2]]:days}});
  const id=Buffer.from(await webcrypto.subtle.digest('SHA-256',enc.encode(plain))).toString('hex');
  const salt=webcrypto.getRandomValues(new Uint8Array(16)),iv=webcrypto.getRandomValues(new Uint8Array(12));
@@ -20,7 +20,7 @@ async function fixture({mutate=false,damage=false,history=false,recover=false,ca
  const cipher=Buffer.from(await webcrypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(plain)));
  if(damage)cipher[0]^=1;
  const snapshot={id,version:1,count:3,salt:Buffer.from(salt).toString('base64'),iv:Buffer.from(iv).toString('base64'),cipher:cipher.toString('base64')};
- const local=new Map([[K[0],JSON.stringify({items:[],priorityIds:[],sessions:[],version:1})],[K[1],JSON.stringify({...org,plans:[{id:'new'}]})],[K[3],JSON.stringify(days)]]);
+ const local=new Map([[K[0],JSON.stringify({items:[],priorityIds:[],sessions:[],version:1})],[K[1],JSON.stringify({...org,plans:invalidPlan?[{id:'new'}]:[{week:'2026-11-30',focus:'synthetic'}]})],[K[3],JSON.stringify(days)]]);
  const actions=[],writes=[];let confirmed=0;const initial=new Map(local),status={},items=[],buttons=[{},{},{},{},{}],list={replaceChildren(){items.length=0;},append(x){items.push(x.textContent);}};
  const panel={querySelector:s=>s==='p'?status:list,querySelectorAll:()=>buttons};
  let enabled=false;const requests=[];
@@ -44,3 +44,5 @@ test('cancelled recovery writes nothing',async()=>{await fixture({history:true,r
 test('recovery refuses a module that appeared during retrieval',async()=>{const r=await fixture({history:true,recover:true,appears:true});assert.match(r.status,/apareció durante la recuperación/);});
 
 test('individual record diagnosis uses verified remote copy without writes',async()=>{const r=await fixture({records:true});assert.match(r.status,/Diagnóstico por registro/);assert.match(r.items.find(x=>x.startsWith('Planes semanales:')),/1 solo locales/);assert.equal(r.items.length,6);});
+
+test('individual diagnosis rejects a plan missing its logical week identifier',async()=>{const r=await fixture({records:true,invalidPlan:true});assert.equal(r.items.length,0);assert.match(r.status,/Invalid or duplicate identifier/);});
