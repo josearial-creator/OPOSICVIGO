@@ -81,7 +81,25 @@ def collect(get):
         result[route] = rows
     return {"version": 1, "createdAt": datetime.datetime.now(datetime.timezone.utc).isoformat(), "collections": result}
 
+def manifest(collections):
+    if set(collections) != set(ARCHIVES) | set(COLLECTIONS):
+        raise ValueError("Faltan colecciones en la copia")
+    result = {}
+    for route, rows in collections.items():
+        fingerprints = {}
+        for record in rows:
+            ident = record["id"]
+            if ident in fingerprints:
+                raise ValueError("Identificador duplicado en " + route)
+            encoded = json.dumps(record, ensure_ascii=False, sort_keys=True,
+                                 separators=(",", ":"), allow_nan=False).encode("utf-8")
+            fingerprints[ident] = hashlib.sha256(encoded).hexdigest()
+        result[route] = {"count": len(rows), "sha256": fingerprints}
+    return result
+
 def store(data, run=subprocess.run):
+    expected = manifest(data["collections"])
+    data = {**data, "integrity": {"version": 1, "collections": expected}}
     raw = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
     if len(raw) > LIMIT:
         raise ValueError("Archivo demasiado grande")
@@ -99,6 +117,9 @@ def store(data, run=subprocess.run):
     recovered = run(["restic", "dump", sid, "/rumbo.json"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, check=True, timeout=900).stdout
     if hashlib.sha256(raw).digest() != hashlib.sha256(recovered).digest():
         raise ValueError("La recuperación no coincide")
+    restored = json.loads(recovered)
+    if manifest(restored["collections"]) != expected or restored["integrity"] != data["integrity"]:
+        raise ValueError("Los registros recuperados no coinciden con el origen")
     return sid
 
 def main():
