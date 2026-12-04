@@ -30,6 +30,18 @@ await page.locator('[data-mobile-tab="diario"]').click();await page.locator('#mi
 assert.equal(await page.locator('#mi-evolucion').isVisible(),false,'No mostrar toda la página de diario mediante scroll');
 await page.locator('[data-mobile-tab="mas"]').click();await page.locator('#proyectos').waitFor({state:'visible'});
 await page.locator('#rumbo-settings-open').click();await page.locator('[data-settings-route="copias-rumbo"]').click();await page.locator('#copias-rumbo').waitFor({state:'visible'});
+const inventoryBefore=await page.evaluate(()=>({...localStorage}));
+const inventoryRequests=[];
+const observeRequest=request=>inventoryRequests.push(request.url());
+page.on('request',observeRequest);
+await page.locator('#rumbo-migration-preview button').click();
+await page.locator('#rumbo-migration-preview [role=status]').getByText(/Inventario local completado/).waitFor();
+page.off('request',observeRequest);
+assert.equal(await page.locator('#rumbo-migration-preview li').count(),7);
+assert.match(await page.locator('#rumbo-migration-preview').innerText(),/favoritos: 1/);
+assert.ok(!(await page.locator('#rumbo-migration-preview').innerText()).includes('Nota para restaurar'));
+assert.deepEqual(await page.evaluate(()=>({...localStorage})),inventoryBefore,'Inventario no modifica almacenes');
+assert.ok(!inventoryRequests.some(url=>/migration|\/modules|\/evolution/.test(url)),'Inventario no inicia solicitudes de migración');
 await page.locator('#backup-pass').fill('frase-muy-segura-123');
 await page.locator('#backup-repeat').fill('frase-muy-segura-123');
 const download=page.waitForEvent('download');await page.locator('#backup-export').click();
@@ -66,6 +78,7 @@ const cacheVersion=Number(serviceWorker.match(/const CACHE='rumbo-shell-v(\d+)'/
 assert.ok(cacheVersion>=43,'La caché debe incluir como mínimo la versión del informe de consulta');
 assert.match(serviceWorker,/\.\/observatorio-personal\.js/,'El observatorio debe funcionar sin conexión');
 assert.match(serviceWorker,/\.\/portada-navegacion\.css/,'El rediseño debe funcionar sin conexión');
+assert.match(serviceWorker,/\.\/migration-preview\.js/,'Inventario disponible offline');
 assert.match(serviceWorker,/\.\/acabado-premium\.css/,'El acabado premium debe funcionar sin conexión');
 assert.match(serviceWorker,/\.\/navegacion-rapida\.js/,'La navegación rápida debe funcionar sin conexión');
 assert.match(serviceWorker,/\.\/cuaderno-inspirador\.css/,'El cuaderno debe estar disponible sin conexión como estilo');
