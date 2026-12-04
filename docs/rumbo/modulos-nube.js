@@ -2,7 +2,7 @@
 'use strict';
 const root=document.getElementById('copias-rumbo'),session=window.RumboSession;
 if(!root||!session)return;
-const keys=['rumbo-asistente-v1','rumbo-organizacion-v1','rumbo-rutinas-hoy-v1','rumbo-mi-camino-v1','rumbo-preparacion-v1'];
+const keys=['rumbo-asistente-v1','rumbo-organizacion-v1','rumbo-rutinas-hoy-v1','rumbo-mi-camino-v1','rumbo-preparacion-v1','rumbo-replica-v1','rumbo-observatorio-encrypted-v1','rumbo-mi-espacio-draft-v1'];
 const panel=document.createElement('section');
 panel.innerHTML='<h3>Copias automáticas de módulos</h3><p role="status" aria-live="polite">Abre el acceso privado.</p><button type="button" class="button secondary">Crear copia ahora</button><button type="button" class="button secondary">Consultar versiones remotas</button><ul></ul>';
 root.append(panel);
@@ -15,6 +15,11 @@ const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-25
 async function key(pass,salt){const master=await crypto.subtle.importKey('raw',enc.encode(pass),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:310000,hash:'SHA-256'},master,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);}
 function snapshot(){const modules={};for(const k of keys){const raw=localStorage.getItem(k);if(raw===null)continue;const v=JSON.parse(raw);if(!validModule(k,v))throw Error('Formato local incompatible: '+k);modules[k]=v;}return modules;}
 function validModule(k,v){
+ if(k==='rumbo-replica-v1')return !!v&&Array.isArray(v.records)&&Array.isArray(v.favorites)&&v.favorites.every(x=>typeof x==='string')&&v.notes&&typeof v.notes==='object'&&!Array.isArray(v.notes)&&Object.values(v.notes).every(x=>typeof x==='string'&&x.length<=20000);
+ if(k==='rumbo-observatorio-encrypted-v1'||k==='rumbo-mi-espacio-draft-v1'){
+  if(!v||Object.keys(v).sort().join(',')!==(k==='rumbo-observatorio-encrypted-v1'?'cipher,iv,salt,version':'cipher,format,iv,salt'))return false;
+  return (k==='rumbo-observatorio-encrypted-v1'?v.version===1:v.format===2)&&typeof v.salt==='string'&&v.salt.length===24&&typeof v.iv==='string'&&v.iv.length===16&&typeof v.cipher==='string'&&v.cipher.length>=24&&v.cipher.length<=5500000&&[v.salt,v.iv,v.cipher].every(s=>/^[A-Za-z0-9+/]+={0,2}$/.test(s));
+ }
  if(k==='rumbo-preparacion-v1')return !!v&&Array.isArray(v.units)&&v.units.length<=20000&&v.units.every(x=>x&&typeof x.unit==='string'&&x.unit.length>0&&x.unit.length<=200&&Array.isArray(x.exams)&&x.exams.length>0&&x.exams.every(i=>Number.isInteger(i)&&i>=0&&i<5)&&Number.isInteger(x.level)&&x.level>=0&&x.level<=4&&typeof x.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&typeof (x.notes??'')==='string'&&(x.notes??'').length<=2000)&&v.totals&&typeof v.totals==='object'&&!Array.isArray(v.totals)&&Object.entries(v.totals).every(([i,n])=>/^[0-4]$/.test(i)&&Number.isInteger(n)&&n>=1&&n<=100000);
  if(!v||v.version!==1)return false;
  if(k==='rumbo-asistente-v1')return Array.isArray(v.items)&&Array.isArray(v.sessions)&&Array.isArray(v.priorityIds);
@@ -51,7 +56,7 @@ async function run(browse=false){
    status.textContent=rows.length+' versiones remotas; ninguna ha sustituido tus datos locales.';return;
   }
   const modules=snapshot(),count=Object.keys(modules).length;if(!count){status.textContent='Sin módulos locales para copiar.';return;}
-  const plain=JSON.stringify({version:1,modules}),id=await hash(plain);
+  const plain=JSON.stringify({version:1,modules});if(enc.encode(plain).length>4400000)throw Error('La copia supera el límite remoto; conserva una exportación local');const id=await hash(plain);
   if(verified.has(id)){status.textContent='Copia de módulos ya verificada en esta sesión.';return;}
   status.textContent='Verificando copia cifrada…';
   let exists=true;try{await open(id);}catch(e){if(e.code!==404)throw e;exists=false;}
@@ -64,7 +69,7 @@ buttons[0].onclick=()=>void run();buttons[1].onclick=()=>void run(true);
 session.subscribe(available=>{generation++;verified.clear();list.replaceChildren();if(available)void run();else status.textContent='Acceso cerrado.';});
 let pendingTimer=null;
 function schedule(){if(pendingTimer!==null)return;pendingTimer=setTimeout(()=>{pendingTimer=null;void run();},2500);}
-for(const event of ['rumbo:assistant-changed','rumbo:projects-updated','rumbo:preparation-saved'])window.addEventListener(event,schedule);
+for(const event of ['rumbo:assistant-changed','rumbo:projects-updated','rumbo:preparation-saved','rumbo:study-updated','rumbo:observatory-saved'])window.addEventListener(event,schedule);
 window.addEventListener('online',()=>void run());
 window.addEventListener('focus',()=>void run());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void run();});
