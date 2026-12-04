@@ -47,7 +47,7 @@ function save() {
     // Another tab may have saved newer notes. Never replace its snapshot with stale memory.
     if (storageUnreadable || localStorage.getItem(STORE) !== savedSnapshot) throw Error('Conflicto de almacenamiento');
     const next = JSON.stringify({ records: state.records, favorites: [...state.favorites], notes: state.notes, previousKeys: [...state.previousKeys], lastSuccess: state.lastSuccess });
-    localStorage.setItem(STORE, next); savedSnapshot = next; return true;
+    localStorage.setItem(STORE, next); savedSnapshot = next; window.dispatchEvent(new Event('rumbo:replica-saved')); return true;
   } catch (_) { return false; }
 }
 function loadSaved() {
