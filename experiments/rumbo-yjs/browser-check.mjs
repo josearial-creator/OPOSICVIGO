@@ -31,7 +31,13 @@ try{
  browser=await chromium.launch({headless:true});
  const pcContext=await browser.newContext(),mobileContext=await browser.newContext({...devices['iPhone 13']});
  const pc=await pcContext.newPage(),mobile=await mobileContext.newPage();
- for(const p of [pc,mobile]){p.on('pageerror',e=>console.error('Browser error:',e.message));await p.goto(url);await p.locator('#task').waitFor();await p.waitForFunction(()=>!document.querySelector('#task').disabled);}
+ for(const p of [pc,mobile]){p.on('pageerror',e=>console.error('Browser error:',e.message));await p.goto(p===pc?url+'?seed=synthetic':url);await p.locator('#task').waitFor();await p.waitForFunction(()=>!document.querySelector('#task').disabled);}
+ for(const p of [pc,mobile]){
+  await p.locator('#tasks').getByText('Tarea anterior migrada').waitFor({timeout:45000});
+  await p.locator('#entries').getByText('Anotación anterior migrada').waitFor({timeout:45000});
+ }
+ await mobile.locator('#tasks').getByText('Tarea anterior migrada').locator('input').check();
+ await pc.waitForFunction(()=>[...document.querySelectorAll('#tasks label')].some(l=>l.textContent.includes('Tarea anterior migrada')&&l.querySelector('input').checked),{},{timeout:45000});
  await pc.locator('#task').fill('Tarea ficticia PC');await pc.locator('#task-form button').click();
  await mobile.locator('#tasks').getByText('Tarea ficticia PC').waitFor({timeout:45000});
  await mobileContext.setOffline(true);
@@ -41,6 +47,8 @@ try{
  await mobileContext.setOffline(false);await mobile.reload();
  await mobile.locator('#entries').getByText('Anotación ficticia móvil').waitFor();
  await pc.locator('#entries').getByText('Anotación ficticia móvil').waitFor({timeout:45000});
+ assert.equal(await mobile.locator('#entries').getByText('Anotación anterior migrada').count(),1);
+ assert.equal(await mobile.locator('#tasks').getByText('Tarea anterior migrada').count(),1);
  const second=await pcContext.newPage();await second.goto(url);await second.locator('#status').getByText(/already open/).waitFor();
  assert.ok(db.prepare('SELECT COUNT(*) AS n FROM updates').get().n>0);
  console.log('Browser checks passed: automatic bidirectional synchronization, offline recovery, exclusive tab');
