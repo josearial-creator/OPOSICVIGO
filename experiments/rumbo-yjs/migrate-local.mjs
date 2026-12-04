@@ -16,7 +16,7 @@ export async function prepareMigration(storage){
   'rumbo-replica-v1':['favorites','notes']
  };
  const archivedFields=[];
- const remoteUnchecked=['Mi espacio remoto','Observatorio cifrado','Prácticas','Entrenamiento','Preparación y apuntes','Otros almacenes remotos'];
+ const remoteUnchecked=['Mi espacio remoto','Observatorio cifrado','Prácticas','Entrenamiento','Apuntes de estudio','Otros almacenes remotos'];
  try{
   const archived=await archive.capture(frozen);
   const a=bridge.adapters;
@@ -28,6 +28,7 @@ export async function prepareMigration(storage){
   await attempt('rumbo-rutinas-hoy-v1',s=>a.routines.importInitial(s));
   await attempt('rumbo-mi-camino-v1',s=>a.path.importInitial(s));
   await attempt('rumbo-historial-importado-v1',s=>a.history.merge(s));
+  await attempt('rumbo-preparacion-v1',s=>a.preparation.importInitial(s));
   if(frozen.getItem('rumbo-replica-v1')!==null)report.push({key:'rumbo-replica-v1',status:'archive-only'});
   for(const key of ['rumbo-observatorio-encrypted-v1','rumbo-mi-espacio-draft-v1'])if(frozen.getItem(key)!==null)report.push({key,status:'archive-only'});
   for(const [k,v] of captured)if(storage.getItem(k)!==v)throw Error('Legacy source changed');
