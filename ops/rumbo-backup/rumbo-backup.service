@@ -1,0 +1,19 @@
+[Unit]
+Description=Copia independiente cifrada de Rumbo
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=rumbo-backup
+Group=rumbo-backup
+EnvironmentFile=/etc/rumbo-backup/config
+Environment=HOME=/var/lib/rumbo-backup
+ExecStart=/usr/bin/python3 /opt/rumbo-backup/backup.py
+StateDirectory=rumbo-backup
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+# Set ReadWritePaths to the actual dedicated mounted repository in a local override.

@@ -1,0 +1,27 @@
+name: Copia independiente Rumbo
+on:
+  pull_request:
+    paths:
+      - 'ops/rumbo-backup/**'
+      - '.github/workflows/rumbo-local-backup-test.yml'
+permissions:
+  contents: read
+jobs:
+  comprobar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest -v
+        working-directory: ops/rumbo-backup
+      - name: Real encrypted Restic round trip with synthetic data
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y restic
+          export RESTIC_REPOSITORY="$RUNNER_TEMP/rumbo-test-repo"
+          export RESTIC_PASSWORD_FILE="$RUNNER_TEMP/rumbo-test-password"
+          umask 077
+          printf 'synthetic-only-test-password' > "$RESTIC_PASSWORD_FILE"
+          restic init
+          cd ops/rumbo-backup
+          python3 -c 'import backup; print(backup.store({"synthetic":"backup-test"}))'
+          restic check
