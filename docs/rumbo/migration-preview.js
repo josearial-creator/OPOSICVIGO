@@ -33,6 +33,7 @@ async function previewLegacy(storage){
 }
 
 const labels={'rumbo-asistente-v1':'Mi día, tareas y concentración','rumbo-organizacion-v1':'Proyectos y planificación','rumbo-evolucion-v1':'Diario y Mi evolución','rumbo-rutinas-hoy-v1':'Rutinas','rumbo-mi-camino-v1':'Mi camino','rumbo-historial-importado-v1':'Historial recuperado','rumbo-replica-v1':'Favoritos y anotaciones locales'};
+const fieldLabels={items:'tareas',sessions:'sesiones',priorityIds:'prioridades',energy:'energía',event:'evento',timer:'temporizador',projects:'proyectos',reviews:'revisiones',plans:'planes',parks:'actividades aparcadas',real:'situaciones',goals:'objetivos',draft:'borradores',days:'días',entries:'registros',favorites:'favoritos',notes:'anotaciones'};
 function attach(){
  const root=document.getElementById('copias-rumbo');if(!root||document.getElementById('rumbo-migration-preview'))return;
  const section=document.createElement('section');section.id='rumbo-migration-preview';section.className='install-area';
@@ -42,7 +43,7 @@ function attach(){
  const status=document.createElement('p');status.setAttribute('role','status');
  const list=document.createElement('ul');list.hidden=true;
  button.addEventListener('click',async()=>{button.disabled=true;status.textContent='Comprobando…';list.hidden=true;
- try{const result=await previewLegacy(localStorage);const nodes=result.rows.map(row=>{const li=document.createElement('li');const name=document.createElement('strong');name.textContent=labels[row.key];li.append(name,document.createTextNode(' — '+(row.status==='absent'?'No encontrado en este navegador':row.status==='invalid'?'Formato incompatible; conservar original':Object.entries(row.counts).map(([field,n])=>field+': '+n).join(' · '))));return li;});list.replaceChildren(...nodes);list.hidden=false;status.textContent='Inventario local completado. No se ha modificado ningún dato. La migración todavía no está habilitada.';}catch{status.textContent='No se pudo completar el inventario. No se ha modificado ningún dato.';}finally{button.disabled=false;}});
+ try{const result=await previewLegacy(localStorage);const nodes=result.rows.map(row=>{const li=document.createElement('li');const name=document.createElement('strong');name.textContent=labels[row.key];li.append(name,document.createTextNode(' — '+(row.status==='absent'?'No encontrado en este navegador':row.status==='invalid'?'Formato incompatible; conservar original':Object.entries(row.counts).map(([field,n])=>(fieldLabels[field]||field)+': '+n).join(' · '))));return li;});list.replaceChildren(...nodes);list.hidden=false;status.textContent='Inventario local completado. No se ha modificado ningún dato. La migración todavía no está habilitada.';}catch{status.textContent='No se pudo completar el inventario. No se ha modificado ningún dato.';}finally{button.disabled=false;}});
  section.append(h,p,button,status,list);root.append(section);
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',attach,{once:true});else attach();
