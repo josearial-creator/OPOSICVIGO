@@ -29,6 +29,7 @@ export async function prepareMigration(storage){
   await attempt('rumbo-mi-camino-v1',s=>a.path.importInitial(s));
   await attempt('rumbo-historial-importado-v1',s=>a.history.merge(s));
   if(frozen.getItem('rumbo-replica-v1')!==null)report.push({key:'rumbo-replica-v1',status:'archive-only'});
+  for(const key of ['rumbo-observatorio-encrypted-v1','rumbo-mi-espacio-draft-v1'])if(frozen.getItem(key)!==null)report.push({key,status:'archive-only'});
   for(const [k,v] of captured)if(storage.getItem(k)!==v)throw Error('Legacy source changed');
   // Never publish the prepared state when any source is blocked. Even a successful
   // preparation is not cutover authorization: server-only sources remain unchecked.
