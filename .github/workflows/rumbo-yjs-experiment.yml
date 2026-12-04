@@ -19,6 +19,8 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Record lockfile for reproducible commit
+        run: node -e "console.log('RUMBO_LOCK_JSON='+JSON.stringify(require('./package-lock.json')))"
       - run: npm test
       - name: Record resolved dependency tree and audit
         run: |
@@ -48,6 +50,6 @@ jobs:
           npx --no-install playwright install --with-deps chromium
       - name: Bundle browser laboratory with local dependency resolution
         run: |
-          npm exec --yes --package=esbuild@0.25.12 -- esbuild browser.mjs --bundle --platform=browser --format=esm --outfile=browser.bundle.mjs
+          npx --no-install esbuild browser.mjs --bundle --platform=browser --format=esm --outfile=browser.bundle.mjs
       - name: Exercise actual Chromium storage and synchronization
         run: node browser-check.mjs
