@@ -1,0 +1,16 @@
+{
+  "name": "rumbo-yjs-experiment",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "yjs": "13.6.33",
+    "y-indexeddb": "9.0.12"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "6.2.4",
+    "esbuild": "0.25.12"
+  }
+}

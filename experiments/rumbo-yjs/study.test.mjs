@@ -1,0 +1,11 @@
+import * as Y from 'yjs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {studyAdapter} from './study.mjs';
+import {prepareMigration} from './migrate-local.mjs';
+import {legacyArchive} from './legacy-archive.mjs';
+const device=()=>{const doc=new Y.Doc();return {doc,api:studyAdapter({doc,async save(fn){doc.transact(fn);}})};};
+const exchange=(a,b)=>{const x=Y.encodeStateAsUpdate(a.doc),y=Y.encodeStateAsUpdate(b.doc);Y.applyUpdate(a.doc,y);Y.applyUpdate(b.doc,x);};
+test('study notes migrate exactly and keep original archived store',async()=>{const raw=JSON.stringify({records:[{key:'a'}],favorites:['a'],notes:{a:'Synthetic study note',b:''}});const m=await prepareMigration({getItem:k=>k==='rumbo-replica-v1'?raw:null});assert.ok(m.update);const a=device();try{Y.applyUpdate(a.doc,m.update);assert.deepEqual(a.api.read().notes,{a:'Synthetic study note',b:''});assert.deepEqual(a.api.read().favorites,['a']);const r=m.archived.find(x=>x.key==='rumbo-replica-v1');assert.equal(await legacyArchive({doc:a.doc}).recover(r.key,r.digest),raw);assert.equal(m.readyForCutover,false);}finally{a.doc.destroy();}});
+test('concurrent edits are retained until an explicit resolution',async()=>{const a=device(),b=device();try{await a.api.write('a','Original');exchange(a,b);await a.api.write('a','PC revision');await b.api.write('a','Mobile revision');exchange(a,b);const s=a.api.read();assert.equal(s.notes.a,undefined);assert.deepEqual(s.conflicts[0].heads.map(x=>x.text).sort(),['Mobile revision','PC revision']);await assert.rejects(a.api.write('a','Silent replacement'));await a.api.write('a','Both revisions',s.conflicts[0].heads.map(x=>x.id));exchange(a,b);assert.equal(b.api.read().notes.a,'Both revisions');assert.deepEqual(b.api.read().conflicts,[]);}finally{a.doc.destroy();b.doc.destroy();}});
+test('independent favorites and explicit note clearing synchronize',async()=>{const a=device(),b=device();try{await a.api.favorite('a',true);await b.api.favorite('b',true);await a.api.write('note','Original');exchange(a,b);assert.deepEqual(a.api.read().favorites,['a','b']);await b.api.favorite('a',false);await b.api.write('note','');exchange(a,b);assert.deepEqual(a.api.read().favorites,['b']);assert.equal(a.api.read().notes.note,'');}finally{a.doc.destroy();b.doc.destroy();}});
