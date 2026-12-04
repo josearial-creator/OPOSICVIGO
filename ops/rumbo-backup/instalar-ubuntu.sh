@@ -5,7 +5,7 @@ die() { echo "$*" >&2; exit 1; }
 [[ $EUID -eq 0 ]] || die 'Ejecuta con sudo bash.'
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-base=https://raw.githubusercontent.com/josearial-creator/OPOSICVIGO/cb81418b42970f628d484d43045bcac1228fafb7/ops/rumbo-backup
+base=https://raw.githubusercontent.com/josearial-creator/OPOSICVIGO/57fd8031be602cd5c21af4f327f83957070778ab/ops/rumbo-backup
 for f in backup.py rumbo-backup.service rumbo-backup.timer; do
   curl -fsSL "$base/$f" -o "$work/$f"
 done
