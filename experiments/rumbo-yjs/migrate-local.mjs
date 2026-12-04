@@ -9,6 +9,14 @@ export async function prepareMigration(storage){
  const runtime={doc,async save(fn){doc.transact(fn);},async close(){doc.destroy();}};
  const bridge=modules(runtime),archive=legacyArchive(runtime);
  const report=[];
+ const secondary={
+  'rumbo-asistente-v1':['priorityIds','energy','event','timer'],
+  'rumbo-organizacion-v1':['reviews','plans','parks'],
+  'rumbo-evolucion-v1':['draft'],
+  'rumbo-replica-v1':['favorites','notes']
+ };
+ const archivedFields=[];
+ const remoteUnchecked=['Mi espacio remoto','Observatorio cifrado','Prácticas','Entrenamiento','Preparación y apuntes','Otros almacenes remotos'];
  try{
   const archived=await archive.capture(frozen);
   const a=bridge.adapters;
@@ -24,7 +32,13 @@ export async function prepareMigration(storage){
   for(const [k,v] of captured)if(storage.getItem(k)!==v)throw Error('Legacy source changed');
   // Never publish the prepared state when any source is blocked. Even a successful
   // preparation is not cutover authorization: server-only sources remain unchecked.
+  for(const [key,fields] of Object.entries(secondary)){
+   try{const source=parse(key);if(!source)continue;for(const field of fields)if(Object.hasOwn(source,field)&&source[field]!==null&&source[field]!==undefined){
+    const value=source[field],count=Array.isArray(value)?value.length:typeof value==='object'?Object.keys(value).length:1;
+    if(count)archivedFields.push({key,field,count,status:'archive-only'});
+   }}catch{/* malformed original is already archived; no unsupported completeness claim */}
+  }
   const blocked=report.some(r=>r.status==='blocked');
-  return {report,archived,readyForCutover:false,update:blocked?null:Y.encodeStateAsUpdate(doc)};
+  return {report,archived,archivedFields,remoteUnchecked,readyForCutover:false,update:blocked?null:Y.encodeStateAsUpdate(doc)};
  }finally{await bridge.close();}
 }
