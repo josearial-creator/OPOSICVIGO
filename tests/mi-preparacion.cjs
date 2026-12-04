@@ -17,6 +17,13 @@ async function openPanel(browser, viewport) {
   await page.goto(origin + '/#convocatorias');
   const menu = page.locator(viewport.width < 560 ? '.rumbo-section-nav' : '.sidebar');
   await menu.getByRole('link', { name: 'Mi preparación', exact: true }).click();
+  await page.locator('#prep-summary').waitFor();
+  assert.equal(await page.locator('#prep-register').getAttribute('open'),null);
+  assert.equal(await page.locator('#prep-transfer').getAttribute('open'),null);
+  assert.equal(await page.locator('#prep-summary').evaluate(e=>getComputedStyle(e).display),'grid');
+  assert.equal(await page.locator('#prep-summary article').first().locator('.prep-metrics strong').first().innerText(),'—');
+  assert.equal(await page.locator('#prep-summary .prep-segments').count(),0);
+  await page.locator('#prep-new').click();
   await page.locator('#prep-form').waitFor();
   assert.equal(await page.locator('#prep-summary article').count(), 5);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -35,11 +42,13 @@ async function exportExample(browser, viewport) {
     await form.locator('[name=date]').fill(date);
     await form.getByRole('button').click();
   }
-  await total.locator('select').selectOption('4');
+  await page.locator('#prep-summary article').nth(4).getByRole('button',{name:'Definir total'}).click();
+  assert.equal(await total.locator('select').inputValue(),'4');
   await total.locator('input').fill('4');
   await total.getByRole('button').click();
   await page.reload();
   await checkExample(page);
+  await page.locator('#prep-transfer summary').click();
   const downloading = page.waitForEvent('download');
   await page.locator('#prep-export').click();
   const download = await downloading;
@@ -53,12 +62,14 @@ async function exportExample(browser, viewport) {
 async function checkExample(page) {
   const cards = page.locator('#prep-summary article');
   assert.match(await cards.nth(4).innerText(), /Consolidado: 25 % · Estudiado: 25 %/);
+  assert.equal(await cards.nth(4).locator('.prep-segments span').count(),2);
   assert.match(await cards.nth(2).innerText(), /Sin porcentaje/);
   assert.equal(await page.locator('#prep-history article').count(), 2);
 }
 
 async function restoreExample(browser, viewport, json) {
   const page = await openPanel(browser, viewport);
+  await page.locator('#prep-transfer summary').click();
   await page.locator('#prep-json').fill(json);
   page.once('dialog', dialog => dialog.dismiss());
   await page.locator('#prep-import').click();
