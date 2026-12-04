@@ -1,0 +1,53 @@
+name: Rumbo Yjs experimental
+on:
+  pull_request:
+    paths: ['experiments/rumbo-yjs/**', '.github/workflows/rumbo-yjs-experiment.yml']
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: experiments/rumbo-yjs
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm test
+      - name: Record resolved dependency tree and audit
+        run: |
+          mkdir -p /tmp/rumbo-dependencies
+          cp package.json package-lock.json /tmp/rumbo-dependencies/
+          npm ls --all --json > /tmp/rumbo-dependencies/dependency-tree.json
+          npm audit --json > /tmp/rumbo-dependencies/audit.json || true
+          node -e "const a=require('/tmp/rumbo-dependencies/audit.json'); if(!a.metadata?.vulnerabilities) process.exit(1); console.log(JSON.stringify(a.metadata.vulnerabilities)); if(a.metadata.vulnerabilities.high || a.metadata.vulnerabilities.critical) process.exit(1)"
+      - name: Verify offline installation from isolated package cache
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund --cache /tmp/rumbo-dependencies/npm-cache
+          npm ci --offline --ignore-scripts --no-audit --no-fund --cache /tmp/rumbo-dependencies/npm-cache
+          npm test
+          tar -C /tmp/rumbo-dependencies -czf /tmp/rumbo-yjs-dependencies.tar.gz .
+          sha256sum /tmp/rumbo-yjs-dependencies.tar.gz > /tmp/rumbo-yjs-dependencies.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rumbo-yjs-offline-dependencies
+          path: |
+            /tmp/rumbo-yjs-dependencies.tar.gz
+            /tmp/rumbo-yjs-dependencies.sha256
+          retention-days: 30
+      - name: Install existing locked browser test tooling
+        working-directory: tests
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx --no-install playwright install --with-deps chromium
+      - name: Bundle browser laboratory with local dependency resolution
+        run: |
+          npx --no-install esbuild browser.mjs --bundle --platform=browser --format=esm --outfile=browser.bundle.mjs
+      - name: Exercise actual Chromium storage and synchronization
+        run: node browser-check.mjs
