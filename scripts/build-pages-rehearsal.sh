@@ -15,5 +15,5 @@ p.write_text(s.replace(needle,needle+'\n        <script defer src="rehearsal-loa
 p=Path('.pages-output/rumbo/sw.js')
 s=p.read_text()
 assert "rumbo-shell-v66" in s and "'./migration-preview.js'" in s
-p.write_text(s.replace("rumbo-shell-v66","rumbo-shell-v70").replace("'./migration-preview.js'","'./migration-preview.js','./rehearsal-loader.js','./rehearsal.bundle.mjs','./remote-inventory.mjs','./remote-inventory-ui.mjs'"))
+p.write_text(s.replace("rumbo-shell-v66","rumbo-shell-v71").replace("'./migration-preview.js'","'./migration-preview.js','./rehearsal-loader.js','./rehearsal.bundle.mjs','./remote-inventory.mjs','./remote-inventory-ui.mjs'"))
 PY
