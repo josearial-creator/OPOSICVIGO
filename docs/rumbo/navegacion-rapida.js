@@ -5,7 +5,7 @@
  const routes=[
   ['inicio','Portada','Inicio'],['mi-dia','Mi día','Organización'],
   ['panel-hoy','Mi radar','Organización'],['convocatorias','Convocatorias','Oposiciones'],
-  ['favoritos','Favoritas','Oposiciones'],['apuntes-estudio','Apuntes de estudio','Oposiciones'],
+  ['favoritos','Favoritas','Oposiciones'],['apuntes-estudio','Apuntes de estudio','Oposiciones'],['mi-preparacion','Mi preparación','Oposiciones'],
   ['mi-espacio','Mi espacio','Diario'],['ev-diary','Diario','Diario'],
   ['historial-rumbo','Historial recuperado','Diario'],['mi-evolucion','Mis prácticas','Diario'],['observatorio-personal','Observatorio emocional','Diario'],
   ['ev-training','Entrenamiento','Diario'],['productividad','Productividad','Herramientas'],
@@ -14,7 +14,7 @@
  const keywords={
   inicio:'inicio portada resumen', 'mi-dia':'hoy agenda plan mi camino hábitos habitos rutinas',
   'panel-hoy':'radar novedades prioridades',convocatorias:'oposiciones empleo plazas vigo sergas xunta hacienda aeat',
-  favoritos:'favoritos favoritas guardados seguimiento', 'apuntes-estudio':'estudiar temario notas apuntes',
+  'mi-preparacion':'repasos aprendizaje consolidación preparación temario', favoritos:'favoritos favoritas guardados seguimiento', 'apuntes-estudio':'estudiar temario notas apuntes',
   'mi-espacio':'escribir notas personales cuaderno', 'ev-diary':'diario emociones situaciones conversaciones',
   'historial-rumbo':'historial registros anteriores recuperados', 'mi-evolucion':'mi evolución evolucion progreso habilidades prácticas practicas',
   'observatorio-personal':'observatorio emocional emociones tendencias', 'ev-training':'entrenar entrenamiento simulaciones ejercicios voz',
