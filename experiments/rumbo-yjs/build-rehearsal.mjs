@@ -1,0 +1,11 @@
+import {build} from 'esbuild';
+import {resolve,dirname} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {readFile,mkdir} from 'node:fs/promises';
+const root=dirname(fileURLToPath(import.meta.url));
+const output=resolve(process.argv[2]||resolve(root,'rehearsal.bundle.mjs'));
+await mkdir(dirname(output),{recursive:true});
+await build({entryPoints:[resolve(root,'rehearsal-ui.mjs')],bundle:true,platform:'browser',format:'esm',target:'es2022',outfile:output,legalComments:'inline',minify:true});
+const bytes=await readFile(output);
+if(!bytes.length||bytes.length>1024*1024)throw Error('Unexpected rehearsal bundle size');
+console.log('Compiled standalone local rehearsal bundle: '+bytes.length+' bytes');

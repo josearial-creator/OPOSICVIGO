@@ -49,8 +49,17 @@ jobs:
       - name: Bundle browser laboratory with local dependency resolution
         run: |
           npx --no-install esbuild browser.mjs --bundle --platform=browser --format=esm --outfile=browser.bundle.mjs
+      - name: Compile local rehearsal interface
+        run: node build-rehearsal.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rumbo-rehearsal-bundle
+          path: experiments/rumbo-yjs/rehearsal.bundle.mjs
+          retention-days: 30
       - name: Exercise actual Chromium storage and synchronization
         run: node browser-check.mjs
+      - name: Verify portable recovery UI in separate browser contexts
+        run: node rehearsal-browser-check.mjs
       - name: Compile isolated Worker without publishing
         working-directory: rumbo-worker
         run: |
