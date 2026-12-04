@@ -51,3 +51,8 @@ jobs:
           npx --no-install esbuild browser.mjs --bundle --platform=browser --format=esm --outfile=browser.bundle.mjs
       - name: Exercise actual Chromium storage and synchronization
         run: node browser-check.mjs
+      - name: Compile isolated Worker without publishing
+        working-directory: rumbo-worker
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          WRANGLER_SEND_METRICS=false ./node_modules/.bin/wrangler deploy --dry-run --config ../experiments/rumbo-yjs/wrangler.experimental.toml --outdir "$RUNNER_TEMP/rumbo-yjs-worker"
