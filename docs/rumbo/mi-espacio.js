@@ -171,6 +171,14 @@ async function leavePrivate(share=true){
 // Puente de solo lectura en memoria. No incluye contraseña, borrador ni metadatos de sesión.
 window.RumboPrivateSpace=Object.freeze({
  close:()=>leavePrivate(true),
+ // Read-only inventory: no note bodies, credentials or deletion history leave this module.
+ async inventoryForMigration(){
+  if(!token||$('esp-private').hidden||busy||dirty)throw Error('Abre Mi espacio y termina la edición antes de comprobar los registros.');
+  const active=token,data=await api();
+  if(token!==active||$('esp-private').hidden||busy||dirty)throw Error('La sesión o la edición cambió durante la comprobación.');
+  if(!Array.isArray(data.notes)||data.notes.some(n=>!n||typeof n.id!=='string'||typeof n.text!=='string'||typeof n.createdAt!=='string'||typeof n.updatedAt!=='string')||new Set(data.notes.map(n=>n.id)).size!==data.notes.length)throw Error('Listado incompatible');
+  return {count:data.notes.length,withMood:data.notes.filter(n=>n.mood!=null&&n.mood!=='').length,characters:data.notes.reduce((sum,n)=>sum+n.text.length,0)};
+ },
  readForObservatory:()=>{
   if(!token||$('esp-private').hidden)return null;
   return notes.filter(n=>n&&typeof n.id==='string'&&typeof n.text==='string'&&typeof n.createdAt==='string')

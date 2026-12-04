@@ -31,7 +31,7 @@ function save(){
  if(locked){status('No se guardó: recarga antes de editar o conserva una copia de los datos.');return false;}
  try{
   if(localStorage.getItem(KEY)!==savedRaw){locked=true;status('Otra pestaña cambió tus proyectos. No se sobrescribió nada. Recarga la página antes de continuar.');return false;}
-  const raw=JSON.stringify(state);localStorage.setItem(KEY,raw);savedRaw=raw;return true;
+  const raw=JSON.stringify(state);localStorage.setItem(KEY,raw);savedRaw=raw;window.dispatchEvent(new Event('rumbo:organization-saved'));return true;
  }catch{status('No se pudieron guardar los cambios. Comprueba el almacenamiento del navegador.');return false;}
 }
 function projects(){return state.projects.map(p=>({id:p.id,name:p.name,area:p.area,status:p.status}));}
