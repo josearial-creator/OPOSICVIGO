@@ -49,6 +49,8 @@ jobs:
       - name: Bundle browser laboratory with local dependency resolution
         run: |
           npx --no-install esbuild browser.mjs --bundle --platform=browser --format=esm --outfile=browser.bundle.mjs
+      - name: Compile local rehearsal interface
+        run: npx --no-install esbuild rehearsal-ui.mjs --bundle --platform=browser --format=esm --outfile=rehearsal.bundle.mjs
       - name: Exercise actual Chromium storage and synchronization
         run: node browser-check.mjs
       - name: Compile isolated Worker without publishing
