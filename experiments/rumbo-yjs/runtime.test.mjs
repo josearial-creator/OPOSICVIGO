@@ -63,3 +63,19 @@ test('local-only migration never contacts network and persists across reopening'
  let runtime=await openRuntime(options);
  try{await runtime.save(d=>d.getMap('archive').set('note','synthetic local record'));assert.equal(env.timers.size,0);await runtime.close();runtime=await openRuntime(options);assert.equal(runtime.doc.getMap('archive').get('note'),'synthetic local record');assert.equal(env.timers.size,0);}finally{await runtime.close();}
 });
+
+test('rehearsal preserves malformed original data without allowing cutover',async()=>{
+ const {rehearseMigration}=await import('./local-rehearsal.mjs');
+ const env=environment(),raw='not valid JSON',storage={getItem:k=>k==='rumbo-asistente-v1'?raw:null};
+ const options={storage,passphrase:'synthetic rehearsal passphrase',win:env.win,name:'synthetic-rehearsal-blocked',metadata:newKeyMetadata()};
+ const result=await rehearseMigration(options);
+ assert.equal(result.verifiedReopen,true);assert.equal(result.sourceUnchanged,true);assert.equal(result.readyForCutover,false);
+ assert.equal(result.report[0].status,'blocked');assert.equal(result.inventory.length,1);assert.equal(storage.getItem('rumbo-asistente-v1'),raw);
+ await assert.rejects(rehearseMigration(options),/already contains/);
+});
+test('rehearsal verifies existing personal-store shape without modifying the source',async()=>{
+ const {rehearseMigration}=await import('./local-rehearsal.mjs');
+ const env=environment(),raw=JSON.stringify({version:1,entries:[{id:'fake',kind:'quick',date:'2026-01-01',title:'Synthetic',payload:{text:'Test'}}]});
+ const result=await rehearseMigration({storage:{getItem:k=>k==='rumbo-historial-importado-v1'?raw:null},passphrase:'synthetic rehearsal passphrase',win:env.win,name:'synthetic-rehearsal-history'});
+ assert.equal(result.verifiedReopen,true);assert.equal(result.sourceUnchanged,true);assert.equal(result.report[0].status,'prepared');assert.equal(result.readyForCutover,false);assert.equal(env.timers.size,0);
+});
