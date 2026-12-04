@@ -24,7 +24,7 @@ export async function prepareMigration(storage){
   async function attempt(key,fn){if(frozen.getItem(key)===null)return;try{await fn(parse(key));report.push({key,status:'prepared'});}catch{report.push({key,status:'blocked'});}}
   await attempt('rumbo-asistente-v1',async s=>{await a.tasks.importInitial(s.items);await a.productivity.importInitial(s.sessions);});
   await attempt('rumbo-organizacion-v1',s=>a.projects.importInitial(s.projects));
-  await attempt('rumbo-evolucion-v1',s=>a.evolution.importInitial(s));
+  await attempt('rumbo-evolucion-v1',s=>a.evolution.importInitial({...s,draft:null}));
   await attempt('rumbo-rutinas-hoy-v1',s=>a.routines.importInitial(s));
   await attempt('rumbo-mi-camino-v1',s=>a.path.importInitial(s));
   await attempt('rumbo-historial-importado-v1',s=>a.history.merge(s));
