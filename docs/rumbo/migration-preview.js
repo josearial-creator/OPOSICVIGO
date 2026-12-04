@@ -44,7 +44,18 @@ function attach(){
  const list=document.createElement('ul');list.hidden=true;
  button.addEventListener('click',async()=>{button.disabled=true;status.textContent='Comprobando…';list.hidden=true;
  try{const result=await previewLegacy(localStorage);const nodes=result.rows.map(row=>{const li=document.createElement('li');const name=document.createElement('strong');name.textContent=labels[row.key];li.append(name,document.createTextNode(' — '+(row.status==='absent'?'No encontrado en este navegador':row.status==='invalid'?'Formato incompatible; conservar original':Object.entries(row.counts).map(([field,n])=>(fieldLabels[field]||field)+': '+n).join(' · '))));return li;});list.replaceChildren(...nodes);list.hidden=false;status.textContent='Inventario local completado. No se ha modificado ningún dato. La migración todavía no está habilitada.';}catch{status.textContent='No se pudo completar el inventario. No se ha modificado ningún dato.';}finally{button.disabled=false;}});
- section.append(h,p,button,status,list);root.append(section);
+ const remote=document.createElement('button');remote.type='button';remote.className='button secondary';remote.textContent='Comprobar anotaciones de Mi espacio';
+ const remoteStatus=document.createElement('p');remoteStatus.setAttribute('role','status');
+ remote.addEventListener('click',async()=>{
+  remote.disabled=true;remoteStatus.textContent='Consultando el servidor privado…';
+  try{
+   if(typeof window.RumboPrivateSpace?.inventoryForMigration!=='function')throw Error('Inventario remoto no disponible');
+   const r=await window.RumboPrivateSpace.inventoryForMigration();
+   remoteStatus.textContent='Mi espacio: '+r.count+' anotaciones · '+r.withMood+' con estado de ánimo · '+r.characters+' caracteres. No se han importado ni modificado registros.';
+  }catch{remoteStatus.textContent='No se pudo comprobar Mi espacio. Abre tu sesión privada, termina la edición y vuelve a Copias de seguridad.';}
+  finally{remote.disabled=false;}
+ });
+ section.append(h,p,button,status,list,remote,remoteStatus);root.append(section);
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',attach,{once:true});else attach();
 
