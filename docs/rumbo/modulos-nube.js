@@ -47,11 +47,29 @@ async function run(browse=false){
     const limit=200;let checked=0,errors=0;
     for(const row of rows.slice(0,limit)){
      check();status.textContent='Revisando copia '+(checked+errors+1)+' de '+Math.min(rows.length,limit)+'…';
-     try{const {d}=await open(row.id);for(const k of missing)if(Object.hasOwn(d.modules,k)&&!found.has(k))found.set(k,String(row.createdAt||'fecha desconocida'));checked++;}catch(e){check();errors++;}
+     try{const {d}=await open(row.id);for(const k of missing)if(Object.hasOwn(d.modules,k)&&!found.has(k))found.set(k,{id:row.id,date:String(row.createdAt||'fecha desconocida')});checked++;}catch(e){check();errors++;}
     }
     check();if(keys.some(k=>localStorage.getItem(k)!==captured.get(k)))throw Error('Los datos locales cambiaron durante la consulta; repite la comparación');
     const complete=checked===rows.length&&errors===0;
-    for(const k of missing){const li=document.createElement('li');li.textContent=names[keys.indexOf(k)]+': '+(found.has(k)?'Existe en una copia histórica ('+found.get(k)+')':complete?'Ausente en las copias consultadas':'No localizado; revisión incompleta');list.append(li);}
+    for(const k of missing){const li=document.createElement('li');li.textContent=names[keys.indexOf(k)]+': '+(found.has(k)?'Existe en una copia histórica ('+found.get(k).date+')':complete?'Ausente en las copias consultadas':'No localizado; revisión incompleta');if(found.has(k)){
+     const candidate=found.get(k),recover=document.createElement('button');recover.type='button';recover.className='button secondary';recover.textContent='Recuperar este módulo';
+     recover.onclick=async()=>{
+      if(busy||!session.available()||session.use()!==pass||at!==generation)return;
+      if(localStorage.getItem(k)!==null){status.textContent='El módulo ya existe. No se ha sustituido nada.';return;}
+      if(!confirm('Recuperar '+names[keys.indexOf(k)]+' desde la copia de '+candidate.date+'? Puede contener información antigua. No se reemplazará ningún módulo existente.'))return;
+      busy=true;recover.disabled=true;buttons.forEach(b=>b.disabled=true);
+      try{
+       const {d}=await open(candidate.id);check();
+       if(!Object.hasOwn(d.modules,k)||!validModule(k,d.modules[k]))throw Error('Módulo incompatible');
+       if(localStorage.getItem(k)!==null)throw Error('El módulo apareció durante la recuperación');
+       const raw=JSON.stringify(d.modules[k]);localStorage.setItem(k,raw);
+       if(localStorage.getItem(k)!==raw)throw Error('No se pudo confirmar la escritura local');
+       li.textContent=names[keys.indexOf(k)]+': Recuperado. Recarga Rumbo para consultarlo.';
+       status.textContent='Módulo recuperado y verificado localmente. No se han sustituido módulos existentes. Recarga Rumbo para consultar los datos.';
+      }catch(e){if(at===generation)status.textContent='Recuperación no confirmada: '+e.message+'. No se ha solicitado sustituir ningún dato.';}
+      finally{busy=false;recover.disabled=false;buttons.forEach(b=>b.disabled=false);}
+     };li.append(recover);
+    }list.append(li);}
     status.textContent='Copias históricas verificadas: '+checked+' de '+rows.length+'. '+errors+' no verificadas durante la consulta. '+(complete?'Revisión completa.':'Revisión parcial (máximo '+limit+' por consulta).')+' '+(missing.length?'':'No hay módulos locales ausentes. ')+'No se ha restaurado ni modificado ningún dato.';return;
    }
    const latest=rows[0];
