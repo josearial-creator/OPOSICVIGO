@@ -18,3 +18,17 @@ test('real save event names capture changes without touching the original stores
  assert.equal(archive.inventory().length,2);assert.equal(status.at(-1),'local-archive-verified');
  }finally{await bridge.close();doc.destroy();}
 });
+
+test('project, routine and path saves preserve each original store',async()=>{
+ const doc=new Y.Doc(),win=new EventTarget();win.setTimeout=setTimeout;win.clearTimeout=clearTimeout;
+ const values=new Map(),storage={getItem:k=>values.get(k)??null};
+ const runtime={doc,async save(fn){doc.transact(fn);}};
+ const bridge=attachLegacySaveBridge({runtime,win,storage});
+ try{
+ for(const [key,event] of [['rumbo-organizacion-v1','rumbo:organization-saved'],['rumbo-rutinas-hoy-v1','rumbo:routines-saved'],['rumbo-mi-camino-v1','rumbo:path-saved']]){
+  const raw=JSON.stringify({synthetic:key});values.set(key,raw);win.dispatchEvent(new Event(event));await bridge.flush();
+  const archive=legacyArchive(runtime),row=archive.inventory().find(x=>x.key===key);assert.ok(row);assert.equal(await archive.recover(key,row.digest),raw);
+ }
+ assert.equal(legacyArchive(runtime).inventory().length,3);
+ }finally{await bridge.close();doc.destroy();}
+});
