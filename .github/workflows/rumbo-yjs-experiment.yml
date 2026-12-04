@@ -51,6 +51,16 @@ jobs:
           npx --no-install esbuild browser.mjs --bundle --platform=browser --format=esm --outfile=browser.bundle.mjs
       - name: Compile local rehearsal interface
         run: node build-rehearsal.mjs
+      - name: Compile isolated synchronization lab
+        run: |
+          node build-sync-lab.mjs
+          test -s sync-lab-dist/index.html
+          test -s sync-lab-dist/sync-lab.bundle.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rumbo-sync-lab-dist
+          path: experiments/rumbo-yjs/sync-lab-dist/
+          retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
           name: rumbo-rehearsal-bundle
