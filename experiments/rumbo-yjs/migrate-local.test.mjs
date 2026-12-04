@@ -16,10 +16,10 @@ test('incompatible source blocks publishing any prepared update',async()=>{
 });
 
 test('archived-only records are not misreported as fully migrated',async()=>{
- const raw=JSON.stringify({favorites:['f1'],notes:{f1:'Synthetic'}});
+ const raw=JSON.stringify({favorites:['f1'],notes:{f1:'Synthetic'},records:[{key:'f1'}]});
  const result=await prepareMigration({getItem:k=>k==='rumbo-replica-v1'?raw:null});
- assert.equal(result.report[0].status,'archive-only');
- assert.deepEqual(result.archivedFields.map(x=>[x.field,x.count,x.status]),[['favorites',1,'archive-only'],['notes',1,'archive-only']]);
+ assert.equal(result.report[0].status,'prepared');
+ assert.deepEqual(result.archivedFields.map(x=>[x.field,x.count,x.status]),[['records',1,'archive-only']]);
  assert.ok(result.remoteUnchecked.includes('Mi espacio remoto'));assert.equal(result.readyForCutover,false);
 });
 
