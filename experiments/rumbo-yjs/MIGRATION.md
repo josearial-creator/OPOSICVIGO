@@ -1,6 +1,6 @@
 # Rumbo: migration gates
 
-Validated baseline: commit f49891d39efaf9d60894480dfd6f673e730d7d57, Actions run 47228497308. 49 unit/integration tests and Chromium synthetic browser check passed. No production deployment.
+Validated baseline: commit 95e919ea95b13416a31891dc734f9dd72e6d5fe1, Actions run 47298369759. 68 tests passed twice, including offline dependency installation and Chromium synthetic checks. New gateway changes await tests. No production deployment.
 
 ## Required inventory
 - rumbo-asistente-v1: tasks, sessions, priorityIds, energy, event, active timer.
@@ -15,9 +15,9 @@ Validated baseline: commit f49891d39efaf9d60894480dfd6f673e730d7d57, Actions run
 
 ## Release gates
 1. Freeze dependencies with reviewed committed lockfile; include compiler in audit and archive.
-2. Remove full-state transport size bottleneck (currently 256 KiB), verify large-history incremental uploads and recovery. No claims of arbitrary-size storage.
+2. Fragmented full-state transport now supports up to 32 MiB; incremental transport and durable pending state remain outstanding. No claims of arbitrary-size storage.
 3. Build read-only migration preview with counts and stable hashes; preserve original exports and all conflicts. Initial import must have one explicit authority; do not import on each device.
-4. Provide separate synthetic deployment with no production credentials or data. The current experimental Worker outer fetch returns 503 deliberately; do not expose until authentication, origin checks, key verification, quotas and retry behavior are tested.
+4. Provide separate synthetic deployment with no production credentials or data. The gateway defaults to disabled and requires an explicit synthetic-only flag, dedicated HTTPS origin and independent secret. workers_dev and preview_urls remain false. Verify gateway, quotas, real isolated deployment and recovery before exposure.
 5. Verify real-device browsers, including WebKit; offline startup, abrupt closure, multi-tab behavior and independent backup restoration.
 6. Connect actual module UI and verify each record type before cutover. Retain old data and rollback path.
 7. Audit Vercel usage and retire only after verified migration and independent restore.
