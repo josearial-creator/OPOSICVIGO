@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rumbo · laboratorio aislado</title>
+<style>body{font:16px system-ui;max-width:680px;margin:32px auto;padding:0 18px;color:#17283a}section{border:1px solid #d5dee8;border-radius:12px;padding:20px;margin:16px 0}label{display:block;margin:12px 0}input,button{box-sizing:border-box;font:inherit;padding:12px;border:1px solid #9aafc4;border-radius:8px}input{width:100%}button{margin:4px 4px 4px 0;background:#e8f0fa}button:disabled{opacity:.5}#status{white-space:pre-wrap}</style>
+<h1>Laboratorio de sincronización</h1><p>Solo registros ficticios. No lee ni modifica los datos de Rumbo. La clave de cifrado de prueba es pública y no protege información personal.</p>
+<section><label>Token exclusivo del laboratorio<input id="token" type="password" autocomplete="off"></label><button id="connect">Conectar laboratorio</button><button id="disconnect" disabled>Desconectar</button><p id="status" role="status">Sin conexión.</p></section>
+<section><button id="send" disabled>Crear registro ficticio</button><button id="pull" disabled>Recibir actualizaciones</button><p id="counts">Sin consultar.</p></section>
+<script type="module" src="./sync-lab.bundle.mjs"></script>
+</html>
