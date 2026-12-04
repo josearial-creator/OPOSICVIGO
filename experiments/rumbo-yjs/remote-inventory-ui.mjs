@@ -1,5 +1,6 @@
 import {inventoryRemote,remoteReader} from './remote-inventory.mjs';
 export function mountRemoteInventory(root){
+ if(!root||document.getElementById('rumbo-remote-inventory'))return;
  const section=document.createElement('section');section.className='install-area';section.id='rumbo-remote-inventory';
  const h=document.createElement('h3');h.textContent='Inventario de registros en la nube';
  const p=document.createElement('p');p.textContent='Consulta de solo lectura con el acceso privado abierto. Las versiones son copias, no cantidades de registros únicos. No se descifra, migra ni sustituye información.';
