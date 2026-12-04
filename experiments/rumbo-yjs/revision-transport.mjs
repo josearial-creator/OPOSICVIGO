@@ -1,8 +1,9 @@
 import {envelopeId} from './revision-envelope.mjs';
+import {readEncryptedStore} from './encrypted-store.mjs';
 import {readRevisionStore} from './revision-store.mjs';
 import {receiveEncryptedPage} from './receive-encrypted.mjs';
 // Explicit synthetic-only transport. No production URL or token is embedded.
-export function createTransport({baseUrl,token,fetcher=globalThis.fetch,crypto=globalThis.crypto}){
+export function createTransport({baseUrl,token,fetcher=globalThis.fetch,crypto=globalThis.crypto,encrypted=false}){
  const base=new URL(baseUrl);
  if(base.protocol!=='https:'||base.username||base.password||base.pathname!=='/'||base.search||base.hash||base.hostname==='rumbo-moderno-pruebas.pages.dev'||base.hostname.endsWith('.vercel.app')||typeof token!=='string'||token.length<32)throw Error('Invalid isolated relay configuration');
  const endpoint=new URL('/updates',base);
@@ -25,10 +26,10 @@ export function createTransport({baseUrl,token,fetcher=globalThis.fetch,crypto=g
    if(!Number.isInteger(maxPages)||maxPages<1||maxPages>50)throw Error('Invalid page budget');
    let last;
    for(let i=0;i<maxPages;i++){
-    const {cursor}=await readRevisionStore(db);
+    const {cursor}=encrypted?await readEncryptedStore(db,key,crypto):await readRevisionStore(db);
     const url=new URL(endpoint);url.searchParams.set('after',String(cursor));
     const page=await request(url.href,{method:'GET',headers});
-    last=await receiveEncryptedPage({db,page,key,crypto});
+    last=await receiveEncryptedPage({db,page,key,crypto,encrypted,expectedCursor:cursor});
     if(!last.more)return {cursor:last.cursor,more:false,pages:i+1};
    }
    return {cursor:last.cursor,more:true,pages:maxPages};
