@@ -44,7 +44,7 @@ async function save(next,stillValid=()=>true){
  const crypt=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,en.encode(JSON.stringify(next))));
  if(locked||key!==activeKey||records!==previous||!stillValid())throw Error('La bóveda cambió durante el guardado; vuelve a intentarlo.');
  localStorage.setItem(STORAGE,JSON.stringify({version:1,salt:to64(salt),iv:to64(iv),cipher:to64(crypt)}));
- records=next;render();
+ records=next;window.dispatchEvent(new Event('rumbo:observatory-saved'));render();
 }
 function toggle(value){
  locked=value;$('obs-locked').hidden=!value;$('obs-private').hidden=value;
