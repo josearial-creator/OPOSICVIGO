@@ -4,7 +4,7 @@ const root=document.getElementById('copias-rumbo'),session=window.RumboSession;
 if(!root||!session)return;
 const keys=['rumbo-asistente-v1','rumbo-organizacion-v1','rumbo-rutinas-hoy-v1','rumbo-mi-camino-v1','rumbo-preparacion-v1','rumbo-replica-v1','rumbo-observatorio-encrypted-v1','rumbo-mi-espacio-draft-v1'];
 const panel=document.createElement('section');
-panel.innerHTML='<h3>Copias automáticas de módulos</h3><p role="status" aria-live="polite">Abre el acceso privado.</p><button type="button" class="button secondary">Crear copia ahora</button><button type="button" class="button secondary">Consultar versiones remotas</button><button type="button" class="button secondary">Comparar módulos locales y remotos</button><ul></ul>';
+panel.innerHTML='<h3>Copias automáticas de módulos</h3><p role="status" aria-live="polite">Abre el acceso privado.</p><button type="button" class="button secondary">Crear copia ahora</button><button type="button" class="button secondary">Consultar versiones remotas</button><button type="button" class="button secondary">Comparar módulos locales y remotos</button><button type="button" class="button secondary">Revisar copias históricas</button><ul></ul>';
 root.append(panel);
 const status=panel.querySelector('p'),buttons=panel.querySelectorAll('button'),list=panel.querySelector('ul');
 const api='https://rumbo-entrenador.jose-arial.workers.dev/modules',enc=new TextEncoder(),dec=new TextDecoder();
@@ -35,12 +35,26 @@ async function run(browse=false){
  async function req(path='',body){check();const r=await fetch(api+path,{method:body?'POST':'GET',headers:{Authorization:'Rumbo '+b64(enc.encode(pass)),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store',signal:AbortSignal.timeout(30000)});check();if(!r.ok){const e=Error('Servidor HTTP '+r.status);e.code=r.status;throw e;}return r.json();}
  async function open(id){const {snapshot:s}=await req('/'+id);if(!s||s.id!==id||s.version!==1)throw Error('Copia incompatible');const plain=dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:un64(s.iv)},await key(pass,un64(s.salt)),un64(s.cipher)));if(await hash(plain)!==id)throw Error('Integridad incorrecta');const d=JSON.parse(plain);if(d.version!==1||!d.modules||Object.entries(d.modules).some(([k,v])=>!keys.includes(k)||!validModule(k,v))||Object.keys(d.modules).length!==s.count)throw Error('Contenido no válido');check();return {plain,d};}
  try{
-  if(browse==='compare'){
+  if(browse==='compare'||browse==='history'){
    status.textContent='Comparando copias cifradas sin modificar datos…';list.replaceChildren();
    const captured=new Map(keys.map(k=>[k,localStorage.getItem(k)]));
    const rows=[],ids=new Set(),cursors=new Set();let cursor='';
    for(let page=0;;page++){if(page>=100)throw Error('Demasiadas páginas');const p=await req(cursor?'?cursor='+encodeURIComponent(cursor):'');if(!Array.isArray(p.versions))throw Error('Listado incorrecto');for(const v of p.versions){if(!/^[a-f0-9]{64}$/.test(v.id)||ids.has(v.id))throw Error('Identificador inválido o duplicado');ids.add(v.id);rows.push(v);}cursor=p.cursor||'';if(!cursor)break;if(typeof cursor!=='string'||cursors.has(cursor))throw Error('Paginación inválida');cursors.add(cursor);}
-   const latest=rows.sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))||a.id.localeCompare(b.id))[0];
+   rows.sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))||a.id.localeCompare(b.id));
+   if(browse==='history'){
+    const names=['Tareas y productividad','Proyectos y organización','Rutinas','Mi camino','Preparación','Estudio','Observatorio cifrado','Borrador privado'];
+    const missing=keys.filter(k=>captured.get(k)===null),found=new Map();
+    const limit=200;let checked=0,errors=0;
+    for(const row of rows.slice(0,limit)){
+     check();status.textContent='Revisando copia '+(checked+errors+1)+' de '+Math.min(rows.length,limit)+'…';
+     try{const {d}=await open(row.id);for(const k of missing)if(Object.hasOwn(d.modules,k)&&!found.has(k))found.set(k,String(row.createdAt||'fecha desconocida'));checked++;}catch(e){check();errors++;}
+    }
+    check();if(keys.some(k=>localStorage.getItem(k)!==captured.get(k)))throw Error('Los datos locales cambiaron durante la consulta; repite la comparación');
+    const complete=checked===rows.length&&errors===0;
+    for(const k of missing){const li=document.createElement('li');li.textContent=names[keys.indexOf(k)]+': '+(found.has(k)?'Existe en una copia histórica ('+found.get(k)+')':complete?'Ausente en las copias consultadas':'No localizado; revisión incompleta');list.append(li);}
+    status.textContent='Copias históricas verificadas: '+checked+' de '+rows.length+'. '+errors+' no verificadas durante la consulta. '+(complete?'Revisión completa.':'Revisión parcial (máximo '+limit+' por consulta).')+' '+(missing.length?'':'No hay módulos locales ausentes. ')+'No se ha restaurado ni modificado ningún dato.';return;
+   }
+   const latest=rows[0];
    const remote=latest?(await open(latest.id)).d.modules:{};
    const canonical=v=>JSON.stringify(v,(_k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
    const report=[];for(const k of keys){const raw=captured.get(k),has=Object.hasOwn(remote,k);let result;if(raw===null)result=has?'Solo en la última copia remota':'Ausente en ambas';else{const v=JSON.parse(raw);if(!validModule(k,v))throw Error('Formato local incompatible: '+k);result=!has?'Solo local respecto a la última copia':canonical(v)===canonical(remote[k])?'Contenido idéntico':'Contenido diferente';}report.push([k,result]);}
@@ -78,7 +92,7 @@ async function run(browse=false){
  }catch(e){if(at===generation)status.textContent='Copia pendiente: '+e.message+'. Los datos locales se conservan.';}
  finally{busy=false;buttons.forEach(b=>b.disabled=false);}
 }
-buttons[0].onclick=()=>void run();buttons[1].onclick=()=>void run(true);buttons[2].onclick=()=>void run('compare');
+buttons[0].onclick=()=>void run();buttons[1].onclick=()=>void run(true);buttons[2].onclick=()=>void run('compare');buttons[3].onclick=()=>void run('history');
 session.subscribe(available=>{generation++;verified.clear();list.replaceChildren();if(available)void run();else status.textContent='Acceso cerrado.';});
 let pendingTimer=null;
 function schedule(){if(pendingTimer!==null)return;pendingTimer=setTimeout(()=>{pendingTimer=null;void run();},2500);}
