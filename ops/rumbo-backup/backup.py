@@ -28,7 +28,7 @@ def client(secret):
     opener = urllib.request.build_opener(NoRedirect())
     auth = "Rumbo " + base64.b64encode(secret.encode("utf-8")).decode("ascii")
     def get(path):
-        req = urllib.request.Request(BASE + path, headers={"Origin": ORIGIN, "Authorization": auth, "Accept": "application/json"}, method="GET")
+        req = urllib.request.Request(BASE + path, headers={"User-Agent": "Rumbo-Backup/1.0", "Origin": ORIGIN, "Authorization": auth, "Accept": "application/json"}, method="GET")
         with opener.open(req, timeout=60) as res:
             raw = res.read(LIMIT + 1)
             if len(raw) > LIMIT:
