@@ -1,8 +1,10 @@
 import {openRevision} from './revision-envelope.mjs';
 import {commitPage,readRevisionStore} from './revision-store.mjs';
-// Synthetic integration only: the underlying local store is still plaintext.
-export async function receiveEncryptedPage({db,page,key,crypto=globalThis.crypto}){
- const {cursor}=await readRevisionStore(db);
+import {readEncryptedStore,commitEncryptedPage} from './encrypted-store.mjs';
+// Synthetic integration; explicit encrypted mode for the isolated store.
+export async function receiveEncryptedPage({db,page,key,crypto=globalThis.crypto,encrypted=false,expectedCursor}){
+ const {cursor}=encrypted?await readEncryptedStore(db,key,crypto):await readRevisionStore(db);
+ if(expectedCursor!==undefined&&cursor!==expectedCursor)throw Error('Cursor changed during download');
  if(!page||!Array.isArray(page.updates)||page.updates.length>50)throw Error('Invalid page');
  const safePage={cursor:page.cursor,more:page.more,updates:[]},decoded=[];
  let total=0;
@@ -14,5 +16,5 @@ export async function receiveEncryptedPage({db,page,key,crypto=globalThis.crypto
   decoded.push(await openRevision(bytes,id,key,crypto));
   safePage.updates.push({id,seq});
  }
- return commitPage(db,{expectedCursor:cursor,page:safePage,decoded});
+ return encrypted?commitEncryptedPage(db,{expectedCursor:cursor,page:safePage,decoded,key,crypto}):commitPage(db,{expectedCursor:cursor,page:safePage,decoded});
 }
