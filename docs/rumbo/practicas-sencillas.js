@@ -13,6 +13,7 @@ const types={pause10:'Pausa de 10 segundos',steps5:'Detener, escuchar, pensar, p
 const enc=new TextEncoder(),dec=new TextDecoder();
 const $=id=>document.getElementById(id);
 const idOk=id=>typeof id==='string'&&/^[a-f0-9-]{36}$/.test(id);
+let syncEpoch=0,rerun=false,autoPaused=false;
 let pauseEnd=0,pauseTimer=null,focusTimer=null,focus=null,password='',syncing=false,localAlert='',events=[];
 const style=document.createElement('style');
 style.textContent=[
@@ -188,7 +189,9 @@ function b64(bytes){return btoa(String.fromCharCode(...bytes));}
 function un64(text){return Uint8Array.from(atob(text),c=>c.charCodeAt(0));}
 function authorization(){return 'Rumbo '+b64(enc.encode(password));}
 async function api(method='GET',body=null){
- const res=await fetch(endpoint,{method,headers:{Authorization:authorization(),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store'});
+ const epoch=syncEpoch;
+ const res=await fetch(endpoint,{method,headers:{Authorization:authorization(),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store',signal:AbortSignal.timeout(20000)});
+ if(epoch!==syncEpoch)throw Error('Sesión cambiada');
  const data=await res.json().catch(()=>({}));
  if(!res.ok)throw Error('Servidor HTTP '+res.status);
  return data;
@@ -209,7 +212,9 @@ async function openRecord(record){
  return JSON.parse(dec.decode(plain));
 }
 async function syncNow(){
- if(!password||syncing)return;
+ if(!password||!navigator.onLine||autoPaused)return;
+ if(syncing){rerun=true;return;}
+ const epoch=syncEpoch,check=()=>{if(epoch!==syncEpoch||!password)throw Error('Sesión cambiada');};
  syncing=true;
  message('ps-sync-status','Comprobando registros cifrados de Cloudflare…');
  $('ps-sync').disabled=true;
@@ -222,9 +227,12 @@ async function syncNow(){
    serverIds.add(row.id);
    let value;
    try{value=await openRecord(row);}catch{throw Error('Hay un registro que no puede descifrarse con esta contraseña. No se han sobrescrito datos.');}
+   check();
    if(validEvent(value)&&value.id===row.id){
     try{
-     if(!localStorage.getItem(prefix+value.id))saveEvent(value);
+     const existing=localStorage.getItem(prefix+value.id);
+     if(existing===null){if(!saveEvent(value))throw Error('No se pudo guardar el registro recibido');}
+     else{const old=JSON.parse(existing);if(Object.keys({...old,...value}).some(k=>JSON.stringify(old[k])!==JSON.stringify(value[k])))throw Error('Conflicto de registro: se conserva la copia local');}
      localStorage.setItem(syncPrefix+value.id,'1');
     }catch{throw Error('No se pudieron guardar todos los registros recibidos en este navegador.');}
    }else{
@@ -244,17 +252,17 @@ async function syncNow(){
    try{
     const cached=localStorage.getItem(envelopePrefix+e.id);
     envelope=cached?JSON.parse(cached):await seal(e);
-    if(!cached)localStorage.setItem(envelopePrefix+e.id,JSON.stringify(envelope));
+    check();if(!cached)localStorage.setItem(envelopePrefix+e.id,JSON.stringify(envelope));
    }catch{throw Error('No se pudo guardar la copia cifrada pendiente en este navegador.');}
-   const response=await api('POST',envelope);
+   check();const response=await api('POST',envelope);check();
    if(!response.record||response.record.id!==e.id)throw Error('El servidor no confirmó el registro '+e.id);
    localStorage.setItem(syncPrefix+e.id,'1');
    uploaded++;
   }
   message('ps-sync-status','Sincronización confirmada: '+events.length+' registros de prácticas en este navegador; '+uploaded+' enviados.');
  }catch(err){
-  message('ps-sync-status','Sincronización no confirmada: '+err.message+'. Los registros locales se mantienen.');
- }finally{syncing=false;if($('ps-sync'))$('ps-sync').disabled=false;}
+  if(epoch===syncEpoch)message('ps-sync-status','Sincronización no confirmada: '+err.message+'. Los registros locales se mantienen.');
+ }finally{syncing=false;if($('ps-sync'))$('ps-sync').disabled=false;if(rerun){rerun=false;void syncNow();}}
 }
 function exportBackup(){
  events=loadEvents();
@@ -330,15 +338,16 @@ function mount(){
  $('ps-sync').onclick=()=>{
   const value=$('ps-password').value||window.RumboSession?.use();
   if(!value){message('ps-sync-status','Abre el acceso privado de Rumbo o introduce tu contraseña.');return;}
-  password=value;$('ps-password').value='';
+  syncEpoch++;autoPaused=false;password=value;$('ps-password').value='';
   void syncNow();
  };
- $('ps-lock').onclick=()=>{password='';$('ps-password').value='';message('ps-sync-status','Desconectado. Tus registros locales se conservan.');};
+ $('ps-lock').onclick=()=>{syncEpoch++;autoPaused=true;password='';$('ps-password').value='';message('ps-sync-status','Desconectado. Tus registros locales se conservan.');};
  function updateSharedAccess(available){
   const label=$('ps-login-label'),input=$('ps-password');
   if(!label||!input)return;
   label.hidden=Boolean(available);input.hidden=Boolean(available);
-  if(available){input.value='';message('ps-sync-status','Acceso privado disponible. Pulsa «Conectar y sincronizar» si quieres sincronizar tus prácticas.');}
+  syncEpoch++;autoPaused=false;
+  if(available){input.value='';password=window.RumboSession.use();void syncNow();}
   else{password='';input.value='';message('ps-sync-status','Sincronización privada desconectada.');}
  }
  window.RumboSession?.subscribe(updateSharedAccess);
@@ -351,5 +360,9 @@ mount();
 new MutationObserver(()=>{if(!$('ps-app'))mount();}).observe(root,{childList:true,subtree:false});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&pauseEnd)stopPause('Pausa interrumpida: no contabilizada.');tickFocus();});
 window.addEventListener('storage',e=>{if(e.key?.startsWith(prefix)){refresh();}else if(e.key===focusKey){focus=restoreFocus();tickFocus();}});
+window.addEventListener('online',()=>void syncNow());
+window.addEventListener('focus',()=>void syncNow());
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void syncNow();});
+setInterval(()=>{if(!document.hidden)void syncNow();},60000);
 setInterval(()=>{if(pauseEnd)tickPause();tickFocus();},250);
 })();
