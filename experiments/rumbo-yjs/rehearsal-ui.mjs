@@ -1,7 +1,8 @@
 import {rehearseMigration} from './local-rehearsal.mjs';
 import {newKeyMetadata} from './keys.mjs';
 import {verifyRecoveryPackage} from './recovery-package.mjs';
-// No network transport, no production-store writes. Only explicit user action.
+import {mountRemoteInventory} from './remote-inventory-ui.mjs';
+// Local rehearsal and explicit read-only remote inventory; no production-store writes.
 const root=document.getElementById('copias-rumbo');
 if(root&&!document.getElementById('rumbo-local-rehearsal')){
  const section=document.createElement('section');section.id='rumbo-local-rehearsal';section.className='install-area';
@@ -36,5 +37,5 @@ if(root&&!document.getElementById('rumbo-local-rehearsal')){
  }catch{status.textContent='No se pudo verificar la copia local. Conserva los originales. No se ha generado un archivo verificado.';}
  finally{phrase.value='';button.disabled=false;}
  });
- form.append(label,button);section.append(h,p,form,status,summary,download,recovery);root.append(section);
+ form.append(label,button);section.append(h,p,form,status,summary,download,recovery);root.append(section);mountRemoteInventory(root);
 }
