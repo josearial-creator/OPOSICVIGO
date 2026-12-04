@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 const root=document.getElementById('copias-rumbo');if(!root)return;
-const KEYS=['rumbo-replica-v1','rumbo-asistente-v1','rumbo-organizacion-v1','rumbo-evolucion-v1','rumbo-historial-importado-v1','rumbo-rutinas-hoy-v1','rumbo-mi-camino-v1'];
+const KEYS=['rumbo-replica-v1','rumbo-asistente-v1','rumbo-organizacion-v1','rumbo-evolucion-v1','rumbo-historial-importado-v1','rumbo-rutinas-hoy-v1','rumbo-mi-camino-v1','rumbo-preparacion-v1'];
 const enc=new TextEncoder(),dec=new TextDecoder();
 root.innerHTML=`<h2>Copias privadas y aplicación instalable</h2>
 <p>Descarga una copia cifrada de los registros locales compatibles de este navegador (favoritos locales, tareas, proyectos y evolución). Puedes trasladarla manualmente a otro dispositivo. Esta copia no incluye necesariamente los datos guardados solo en la nube, como notas privadas o favoritos sincronizados: comprueba y exporta esos datos desde sus propias secciones.</p>
@@ -37,6 +37,7 @@ function validData(d){
   const entries=Object.entries(d.stores);
   if(!entries.length||entries.some(([k,v])=>!KEYS.includes(k)||!v||typeof v!=='object'||Array.isArray(v)))return false;
   for(const [k,v] of entries) {
+    if(k==='rumbo-preparacion-v1'&&(!Array.isArray(v.units)||v.units.length>20000||v.units.some(x=>!x||typeof x.unit!=='string'||!x.unit.trim()||x.unit.length>200||!Array.isArray(x.exams)||!x.exams.length||x.exams.some(i=>!Number.isInteger(i)||i<0||i>4)||!Number.isInteger(x.level)||x.level<0||x.level>4||typeof x.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(x.date)||typeof (x.notes??'')!=='string'||(x.notes??'').length>2000)||!v.totals||typeof v.totals!=='object'||Array.isArray(v.totals)||Object.entries(v.totals).some(([i,n])=>!/^[0-4]$/.test(i)||!Number.isInteger(n)||n<1||n>100000)))return false;
     if(k==='rumbo-replica-v1'&&(!Array.isArray(v.records)||!Array.isArray(v.favorites)||!v.notes||typeof v.notes!=='object'))return false;
     if(k==='rumbo-asistente-v1'&&(v.version!==1||!Array.isArray(v.items)||!Array.isArray(v.sessions)))return false;
     if(k==='rumbo-organizacion-v1'&&(v.version!==1||!Array.isArray(v.projects)))return false;
@@ -85,6 +86,8 @@ $('backup-import').addEventListener('click',async()=>{
       throw Error('Las rutinas del navegador y las de la copia son diferentes. Exporta ambas antes de resolver el conflicto: no se han sobrescrito.');
     const caminoKey='rumbo-mi-camino-v1',storedCamino=localStorage.getItem(caminoKey);
     if(raw[caminoKey]&&storedCamino&&JSON.stringify(JSON.parse(storedCamino))!==JSON.stringify(JSON.parse(raw[caminoKey])))throw Error('Mi camino contiene avances diferentes en el navegador y la copia. No se sobrescribirán.');
+    const preparationKey='rumbo-preparacion-v1',storedPreparation=localStorage.getItem(preparationKey);
+    if(raw[preparationKey]&&storedPreparation&&JSON.stringify(JSON.parse(storedPreparation))!==JSON.stringify(JSON.parse(raw[preparationKey])))throw Error('Mi preparación contiene registros diferentes. No se sobrescribirán.');
     if(!confirm('¿Recuperar esta copia? Las demás secciones se sustituirán. El historial privado solo añadirá registros nuevos y conservará los existentes.')){status('Recuperación cancelada sin cambios.');return;}
     const HISTORY='rumbo-historial-importado-v1';
     const previous=Object.fromEntries(KEYS.filter(k=>k!==HISTORY).map(k=>[k,localStorage.getItem(k)]));
