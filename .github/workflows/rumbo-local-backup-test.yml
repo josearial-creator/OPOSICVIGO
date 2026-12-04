@@ -23,5 +23,5 @@ jobs:
           printf 'synthetic-only-test-password' > "$RESTIC_PASSWORD_FILE"
           restic init
           cd ops/rumbo-backup
-          python3 -c 'import backup; print(backup.store({"synthetic":"backup-test"}))'
+          python3 -c 'import backup; print(backup.store({"collections": {route: ([{"id":"test","text":"synthetic"}] if route == "notes" else []) for route in (*backup.ARCHIVES, *backup.COLLECTIONS)}}))'
           restic check
