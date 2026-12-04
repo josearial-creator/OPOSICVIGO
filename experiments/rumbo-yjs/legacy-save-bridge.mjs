@@ -3,7 +3,7 @@ import {legacyArchive} from './legacy-archive.mjs';
 // Captures successful saves, not keystrokes or unsaved form contents.
 export function attachLegacySaveBridge({runtime,win,storage,onStatus=()=>{},delay=1500}){
  const archive=legacyArchive(runtime);
- const events=['rumbo:evolution-changed','rumbo:assistant-changed','rumbo:organization-saved','rumbo:routines-saved','rumbo:path-saved'];
+ const events=['rumbo:evolution-changed','rumbo:assistant-changed','rumbo:organization-saved','rumbo:routines-saved','rumbo:path-saved','rumbo:historial-actualizado','rumbo:observatory-saved'];
  let timer=null,active=null,dirty=false,closed=false;
  const report=s=>{try{onStatus(s);}catch{}};
  function schedule(){
