@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {runInNewContext} from 'node:vm';
+import {webcrypto} from 'node:crypto';
+const source=await readFile(new URL('../../docs/rumbo/modulos-nube.js',import.meta.url),'utf8');
+const K=['rumbo-asistente-v1','rumbo-organizacion-v1','rumbo-rutinas-hoy-v1','rumbo-mi-camino-v1'];
+const assistant={version:1,items:[],sessions:[],priorityIds:[]};
+const org={version:1,projects:[],reviews:[],plans:[],parks:[]};
+const days={version:1,days:{}};
+async function fixture({mutate=false,damage=false}={}){
+ const pass='synthetic only',enc=new TextEncoder(),plain=JSON.stringify({version:1,modules:{[K[0]]:assistant,[K[1]]:org,[K[2]]:days}});
+ const id=Buffer.from(await webcrypto.subtle.digest('SHA-256',enc.encode(plain))).toString('hex');
+ const salt=webcrypto.getRandomValues(new Uint8Array(16)),iv=webcrypto.getRandomValues(new Uint8Array(12));
+ const master=await webcrypto.subtle.importKey('raw',enc.encode(pass),'PBKDF2',false,['deriveKey']);
+ const key=await webcrypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:310000,hash:'SHA-256'},master,{name:'AES-GCM',length:256},false,['encrypt']);
+ const cipher=Buffer.from(await webcrypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(plain)));
+ if(damage)cipher[0]^=1;
+ const snapshot={id,version:1,count:3,salt:Buffer.from(salt).toString('base64'),iv:Buffer.from(iv).toString('base64'),cipher:cipher.toString('base64')};
+ const local=new Map([[K[0],JSON.stringify({items:[],priorityIds:[],sessions:[],version:1})],[K[1],JSON.stringify({...org,plans:[{id:'new'}]})],[K[3],JSON.stringify(days)]]);
+ const initial=new Map(local),status={},items=[],buttons=[{},{},{}],list={replaceChildren(){items.length=0;},append(x){items.push(x.textContent);}};
+ const panel={querySelector:s=>s==='p'?status:list,querySelectorAll:()=>buttons};
+ let enabled=false;const requests=[];
+ const context={window:{RumboSession:{available:()=>enabled,use:()=>pass,subscribe(){}},addEventListener(){}},document:{getElementById:()=>({append(){}}),createElement:t=>t==='section'?panel:{},addEventListener(){}},navigator:{onLine:true},localStorage:{getItem:k=>local.get(k)??null,setItem(){throw Error('Unexpected write');}},crypto:webcrypto,TextEncoder,TextDecoder,AbortSignal,btoa,atob,setInterval(){},setTimeout,fetch:async(url,init)=>{requests.push(init.method);assert.equal(init.method,'GET');if(url.endsWith('/'+id)){if(mutate)local.set(K[3],JSON.stringify({version:1,days:{changed:true}}));return {ok:true,json:async()=>({snapshot})};}return {ok:true,json:async()=>({versions:[{id,createdAt:'2026-01-01T00:00:00Z'}],cursor:null})};}};
+ runInNewContext(source,context);enabled=true;buttons[2].onclick();
+ for(let i=0;i<200&&buttons[2].disabled;i++)await new Promise(r=>setTimeout(r,10));
+ assert.equal(buttons[2].disabled,false);assert.deepEqual(requests,['GET','GET']);
+ if(!mutate)assert.deepEqual(local,initial);
+ return {items,status:status.textContent};
+}
+test('comparison distinguishes equal, changed, local and remote without writes',async()=>{const r=await fixture();assert.match(r.items[0],/Contenido idéntico/);assert.match(r.items[1],/Contenido diferente/);assert.match(r.items[2],/Solo en la última copia remota/);assert.match(r.items[3],/Solo local/);assert.match(r.items[4],/Ausente en ambas/);assert.equal(r.items.length,8);});
+test('comparison rejects concurrent local changes',async()=>{const r=await fixture({mutate:true});assert.equal(r.items.length,0);assert.match(r.status,/cambiaron durante la consulta/);});
+test('comparison rejects damaged encrypted copy',async()=>{const r=await fixture({damage:true});assert.equal(r.items.length,0);assert.match(r.status,/Copia pendiente/);});
