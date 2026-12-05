@@ -1,4 +1,5 @@
-import {sharedTaskStates} from './shared-task.mjs';
+import {sealRevision,openRevision} from './revision-envelope.mjs';
+import {sharedTaskStates,createSharedTask,editSharedTask,resolveSharedTask,validateSharedTask} from './shared-task.mjs';
 import {mountConflictDemo} from './conflict-demo.mjs';
 import {openReceivedArchive,archivePage,restoreArchive} from './private-received-archive.mjs';
 import {openOutbox,enqueue,pending as queued,flushOutbox} from './revision-outbox.mjs';
@@ -8,6 +9,7 @@ import {createPrivateClient} from './private-client.mjs';
 import {generateRecoveryCode,transferKey,makeTestRecord,keyFingerprint} from './private-transfer.mjs';
 let key=null,deviceId,cursor=0,outbox=null,archive=null,keyStore,remembered=false;
 const seen=new Map(),incompatible=new Set();
+const localTasks=new Map();let taskPending=0;
 let fingerprint='',peerConfirmed=false,nextAuto=0;
 const vaultId='2f00d20f3309469b805214137f9fead8';
 const $=id=>document.getElementById(id);
@@ -28,6 +30,8 @@ function refresh(){
  $('send-test').disabled=busy||!key||!peerConfirmed||!outbox;
  $('flush-test').disabled=busy||!connected||!key||!peerConfirmed||!outbox||!navigator.onLine;
  $('pull-test').disabled=busy||!connected||!key;
+ $('shared-task-create').disabled=!canEditTasks();
+ for(const b of $('shared-task-list').querySelectorAll('button'))b.disabled=!canEditTasks();
 }
 function explain(e){
  const m=String(e?.message??'');
@@ -71,7 +75,7 @@ $('enroll').addEventListener('click',()=>run(async()=>{
 }));
 $('disconnect').addEventListener('click',()=>run(async()=>{
  if(remembered){await keyStore.remove();remembered=false;}
- try{await client.disconnect();}catch{}connected=false;autoBlocked=true;key=null;if(outbox)outbox.close();outbox=null;if(archive)archive.close();archive=null;$('archive-status').textContent='Archivo cifrado conservado.';$('queue-status').textContent='Cola cifrada conservada; activa la clave para consultarla.';cursor=0;seen.clear();incompatible.clear();fingerprint='';peerConfirmed=false;$('fingerprint').textContent='Sin huella';$('peer-fingerprint').value='';$('compatibility').textContent='Pendiente de comparar';$('incompatible').textContent='';$('recovery').value='';hideRecovery();$('test-status').textContent='Sin clave activa.';$('records').replaceChildren();$('shared-task-list').replaceChildren();$('shared-task-status').textContent='Sin clave activa.';$('key-storage').textContent='Clave retirada del navegador.';status('Sesión cerrada. La identidad del navegador se conserva.');
+ try{await client.disconnect();}catch{}connected=false;autoBlocked=true;key=null;if(outbox)outbox.close();outbox=null;if(archive)archive.close();archive=null;$('archive-status').textContent='Archivo cifrado conservado.';$('queue-status').textContent='Cola cifrada conservada; activa la clave para consultarla.';cursor=0;seen.clear();localTasks.clear();taskPending=0;incompatible.clear();fingerprint='';peerConfirmed=false;$('fingerprint').textContent='Sin huella';$('peer-fingerprint').value='';$('compatibility').textContent='Pendiente de comparar';$('incompatible').textContent='';$('recovery').value='';hideRecovery();$('test-status').textContent='Sin clave activa.';$('records').replaceChildren();$('shared-task-list').replaceChildren();$('shared-task-status').textContent='Sin clave activa.';$('key-storage').textContent='Clave retirada del navegador.';status('Sesión cerrada. La identidad del navegador se conserva.');
 }));
 
 function hideRecovery(){
@@ -122,17 +126,64 @@ $('forget-key').addEventListener('click',()=>run(async()=>{
  await keyStore.remove();remembered=false;
  $('key-storage').textContent='Clave retirada del almacenamiento. Sigue activa hasta cerrar la sesión o recargar.';
 },'Retirar clave'));
+function canEditTasks(){return initialized&&!busy&&!!key&&peerConfirmed&&!!outbox&&!!archive&&taskPending===0;}
+function allTaskStates(){return sharedTaskStates([...seen.values(),...localTasks.values()].filter((r,i,a)=>a.findIndex(x=>x.id===r.id)===i));}
 function renderRecords(){
- const tasks=sharedTaskStates([...seen.values()]);
- $('shared-task-status').textContent='Protocolo de tareas compartidas preparado. Tareas recibidas: '+tasks.length;
- $('shared-task-list').replaceChildren(...tasks.map(t=>{const li=document.createElement('li');li.textContent=t.id.slice(15,23)+' · '+t.graph.state+' · '+t.revisions.length+' revisiones';return li;}));
+ const tasks=allTaskStates();
+ $('shared-task-status').textContent='Tareas ficticias: '+tasks.length+(taskPending?' · Revisiones pendientes: '+taskPending:'');
+ const list=$('shared-task-list');list.replaceChildren();
+ for(const t of tasks){
+  const li=document.createElement('li'),title=document.createElement('p');
+  const describe=r=>r.deleted?'Eliminada':r.value.minutes+' minutos · '+(r.value.done?'Completada':'Pendiente');
+  title.textContent='TAREA-'+t.id.slice(15,23)+' · '+t.revisions.length+' revisiones · '+({current:'Actual',conflict:'Conflicto',deleted:'Eliminada',incomplete:'Historial incompleto'}[t.graph.state]??t.graph.state);
+  li.append(title);
+  const heads=t.graph.heads.map(r=>r.revisionId).sort();
+  const button=(label,action)=>{
+   const b=document.createElement('button');b.textContent=label;b.disabled=!canEditTasks();
+   b.addEventListener('click',()=>submitTask(t.id,heads,action));li.append(b);
+  };
+  for(const r of t.graph.heads){
+   const p=document.createElement('p');p.textContent=(r.deviceId===deviceId?'Este dispositivo':'Otro dispositivo')+': '+describe(r);li.append(p);
+   if(t.plan.state==='manual')button('Conservar '+describe(r),state=>resolveSharedTask(state,deviceId,heads,r.deleted?{deleted:true}:{deleted:false,value:r.value}));
+  }
+  if(t.graph.state==='current'){
+   for(const minutes of [15,30,45])button(minutes+' minutos',state=>editSharedTask(state,deviceId,{minutes}));
+   button('Cambiar completada/pendiente',state=>editSharedTask(state,deviceId,{done:!state.graph.heads[0].value.done}));
+   button('Eliminar tarea ficticia',state=>editSharedTask(state,deviceId,{deleted:true}));
+  }else if(t.plan.state==='mergeable')button('Combinar cambios',state=>resolveSharedTask(state,deviceId,heads));
+  list.append(li);
+ }
  $('records').replaceChildren(...Array.from(seen.values(),r=>{const li=document.createElement('li');li.textContent=r.seq+' · '+r.label;return li;}));
+}
+async function recoverPendingTasks(activeKey){
+ const entries=await queued(outbox);
+ for(const id of localTasks.keys())if(seen.has(id))localTasks.delete(id);
+ for(const e of entries){
+  const {revision}=await openRevision(e.bytes,e.id,activeKey);
+  if(revision.recordId.startsWith('synthetic-task:'))localTasks.set(e.id,{id:e.id,taskRevision:validateSharedTask(revision)});
+ }
+ taskPending=localTasks.size;
 }
 async function queueStatus(){
  if(!outbox)return;
  const count=(await queued(outbox)).length;
  $('queue-status').textContent='Registros cifrados pendientes: '+count;
 }
+function submitTask(id,heads,action){
+ if(!canEditTasks())return;
+ void run(async()=>{
+  // Recheck local heads and durable outbox before accepting an edit.
+  await recoverPendingTasks(key);
+  if(taskPending)throw Error('Pending task revision');
+  const state=id?allTaskStates().find(t=>t.id===id):null;
+  if(id&&(!state||JSON.stringify(state.graph.heads.map(r=>r.revisionId).sort())!==JSON.stringify(heads)))throw Error('Conflict changed');
+  const revision=action(state),envelope=await sealRevision(revision,key);
+  await enqueue(outbox,envelope);await recoverPendingTasks(key);await queueStatus();renderRecords();
+  $('test-status').textContent='Revisión guardada localmente y cifrada.';
+  if(connected&&navigator.onLine){await sendPending();await receivePage();}
+ },'Tarea compartida');
+}
+$('shared-task-create').addEventListener('click',()=>submitTask(null,[],()=>createSharedTask(deviceId)));
 async function prepareOutbox(){
  if(outbox)outbox.close();
  outbox=await openOutbox(indexedDB,'rumbo-outbox-synthetic-private-v1-'+vaultId+'-'+deviceId+'-'+fingerprint);
@@ -150,6 +201,7 @@ async function prepareArchive(activeKey){
  archive=await openReceivedArchive(indexedDB,vaultId,deviceId,fingerprint);
  const restored=await restoreArchive(archive,activeKey);
  seen.clear();incompatible.clear();cursor=restored.cursor;
+ await recoverPendingTasks(activeKey);
  applyReceived(restored.records,restored.incompatible);
 }
 async function sendPending(){
@@ -170,7 +222,7 @@ $('flush-test').addEventListener('click',()=>run(async()=>{await sendPending();a
 async function receivePage(){
  const page=await client.pull(cursor);
  const {records,incompatible:bad}=await archivePage(archive,page,cursor,key);
- cursor=page.cursor;applyReceived(records,bad);
+ cursor=page.cursor;for(const r of records)seen.set(r.id,r);await recoverPendingTasks(key);applyReceived(records,bad);
  $('test-status').textContent=seen.size+' registros descifrados y verificados.'+(page.more?' Hay más registros pendientes.':'');
  $('last-sync').textContent='Última recepción: '+new Date().toLocaleTimeString('es-ES');
 }
@@ -214,8 +266,8 @@ try{
  if('serviceWorker' in navigator){
   navigator.serviceWorker.register('/private-shell-sw.js',{scope:'/private-link',updateViaCache:'none'}).then(async registration=>{
    const show=async()=>{
-    const cache=await caches.open('rumbo-private-shell-v173');
-    const ready=!!navigator.serviceWorker.controller&&!!(await cache.match('/private-link'))&&!!(await cache.match('/private-link.bundle.mjs?v=173'));
+    const cache=await caches.open('rumbo-private-shell-v174');
+    const ready=!!navigator.serviceWorker.controller&&!!(await cache.match('/private-link'))&&!!(await cache.match('/private-link.bundle.mjs?v=174'));
     $('offline-shell').textContent=ready?'Copia de la interfaz preparada para abrir sin Internet.':'Preparando copia local; vuelve a abrir cuando esté activa.';
    };
    show();registration.addEventListener('updatefound',()=>registration.installing?.addEventListener('statechange',show));
