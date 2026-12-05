@@ -2,7 +2,7 @@ import {sealRevision,openRevision} from './revision-envelope.mjs';
 import {sharedTaskStates,createSharedTask,editSharedTask,resolveSharedTask,validateSharedTask} from './shared-task.mjs';
 import {mountConflictDemo} from './conflict-demo.mjs';
 import {openReceivedArchive,archivePage,restoreArchive} from './private-received-archive.mjs';
-import {openOutbox,enqueue,pending as queued,flushOutbox} from './revision-outbox.mjs';
+import {openOutbox,enqueue,pending as queued,flushOutbox,confirmed,retireConfirmed} from './revision-outbox.mjs';
 import {createBrowserKeyStore} from './browser-key-store.mjs';
 import {openBrowserIdentity} from './browser-device.mjs';
 import {createPrivateClient} from './private-client.mjs';
@@ -156,8 +156,12 @@ function renderRecords(){
  $('records').replaceChildren(...Array.from(seen.values(),r=>{const li=document.createElement('li');li.textContent=r.seq+' · '+r.label;return li;}));
 }
 async function recoverPendingTasks(activeKey){
- const entries=await queued(outbox);
- for(const id of localTasks.keys())if(seen.has(id))localTasks.delete(id);
+ const receipts=await confirmed(outbox);
+ const received=receipts.filter(e=>seen.has(e.id));
+ for(const e of received)if(seen.get(e.id).seq!==e.seq)throw Error('Receipt sequence mismatch');
+ await retireConfirmed(outbox,received.map(e=>e.id));
+ const entries=[...await queued(outbox),...receipts.filter(e=>!seen.has(e.id))];
+ localTasks.clear();
  for(const e of entries){
   const {revision}=await openRevision(e.bytes,e.id,activeKey);
   if(revision.recordId.startsWith('synthetic-task:'))localTasks.set(e.id,{id:e.id,taskRevision:validateSharedTask(revision)});
@@ -201,13 +205,14 @@ async function prepareArchive(activeKey){
  archive=await openReceivedArchive(indexedDB,vaultId,deviceId,fingerprint);
  const restored=await restoreArchive(archive,activeKey);
  seen.clear();incompatible.clear();cursor=restored.cursor;
+ for(const r of restored.records)seen.set(r.id,r);
  await recoverPendingTasks(activeKey);
  applyReceived(restored.records,restored.incompatible);
 }
 async function sendPending(){
  if(!outbox||!peerConfirmed||!connected||!navigator.onLine)return;
  try{
-  const result=await flushOutbox(outbox,{send:entry=>client.append(entry.bytes)},{limit:10});
+  const result=await flushOutbox(outbox,{send:entry=>client.append(entry.bytes)},{limit:10,retainConfirmed:true});
   if(result.sent)$('test-status').textContent=result.sent+' envíos confirmados.';
  }finally{await queueStatus();}
 }
@@ -266,8 +271,8 @@ try{
  if('serviceWorker' in navigator){
   navigator.serviceWorker.register('/private-shell-sw.js',{scope:'/private-link',updateViaCache:'none'}).then(async registration=>{
    const show=async()=>{
-    const cache=await caches.open('rumbo-private-shell-v174');
-    const ready=!!navigator.serviceWorker.controller&&!!(await cache.match('/private-link'))&&!!(await cache.match('/private-link.bundle.mjs?v=174'));
+    const cache=await caches.open('rumbo-private-shell-v175');
+    const ready=!!navigator.serviceWorker.controller&&!!(await cache.match('/private-link'))&&!!(await cache.match('/private-link.bundle.mjs?v=175'));
     $('offline-shell').textContent=ready?'Copia de la interfaz preparada para abrir sin Internet.':'Preparando copia local; vuelve a abrir cuando esté activa.';
    };
    show();registration.addEventListener('updatefound',()=>registration.installing?.addEventListener('statechange',show));
