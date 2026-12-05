@@ -1,8 +1,9 @@
 import {openBrowserIdentity} from './browser-device.mjs';
 import {createPrivateClient} from './private-client.mjs';
-import {generateRecoveryCode,transferKey,makeTestRecord,readTestPage} from './private-transfer.mjs';
+import {generateRecoveryCode,transferKey,makeTestRecord,inspectTestPage,keyFingerprint} from './private-transfer.mjs';
 let key=null,deviceId,cursor=0,pending=null;
-const seen=new Map();
+const seen=new Map(),incompatible=new Set();
+let fingerprint='',peerConfirmed=false;
 const vaultId='2f00d20f3309469b805214137f9fead8';
 const $=id=>document.getElementById(id);
 let client,connected=false,busy=false;
@@ -15,7 +16,9 @@ function refresh(){
  for(const id of ['generate-key','unlock-key','recovery'])$(id).disabled=busy||!connected||!!key;
  for(const id of ['show-key','copy-key'])$(id).disabled=busy||!connected||!!key||!$('recovery').value;
  $('generate-key').disabled=busy||!connected||!!key||!!$('recovery').value;
- $('send-test').disabled=busy||!connected||!key;
+ $('peer-fingerprint').disabled=busy||!connected||!key;
+ $('confirm-peer').disabled=busy||!connected||!key||peerConfirmed;
+ $('send-test').disabled=busy||!connected||!key||!peerConfirmed;
  $('pull-test').disabled=busy||!connected||!key;
 }
 function explain(e){
@@ -53,7 +56,7 @@ $('enroll').addEventListener('click',()=>run(async()=>{
  await client.enroll(secret);status('Dispositivo autorizado. Autenticando…');await connect();
 }));
 $('disconnect').addEventListener('click',()=>run(async()=>{
- await client.disconnect();connected=false;key=null;pending=null;cursor=0;seen.clear();$('recovery').value='';hideRecovery();$('test-status').textContent='Sin clave activa.';$('records').replaceChildren();status('Sesión cerrada. La identidad del navegador se conserva.');
+ await client.disconnect();connected=false;key=null;pending=null;cursor=0;seen.clear();incompatible.clear();fingerprint='';peerConfirmed=false;$('fingerprint').textContent='Sin huella';$('peer-fingerprint').value='';$('compatibility').textContent='Pendiente de comparar';$('incompatible').textContent='';$('recovery').value='';hideRecovery();$('test-status').textContent='Sin clave activa.';$('records').replaceChildren();status('Sesión cerrada. La identidad del navegador se conserva.');
 }));
 
 function hideRecovery(){
@@ -79,10 +82,21 @@ $('copy-key').addEventListener('click',async()=>{
 $('generate-key').addEventListener('click',()=>{if($('recovery').value)return;$('recovery').value=generateRecoveryCode();refresh();$('test-status').textContent='Copia el código en un lugar privado y pásalo al otro dispositivo antes de activar la clave. No lo compartas por chat.';});
 $('unlock-key').addEventListener('click',()=>run(async()=>{
  const code=$('recovery').value.trim();
- key=await transferKey(code,vaultId);
+ const nextKey=await transferKey(code,vaultId);
+ fingerprint=await keyFingerprint(code,vaultId);key=nextKey;
+ $('fingerprint').textContent=fingerprint;peerConfirmed=false;
+ $('compatibility').textContent='Compara la huella con el otro dispositivo antes de enviar.';
  $('recovery').value='';hideRecovery();
  $('test-status').textContent='Clave activa en memoria. Se comprobará al descifrar registros.';
 },'Activar clave'));
+$('peer-fingerprint').addEventListener('input',()=>{
+ peerConfirmed=false;$('compatibility').textContent='Pendiente de comparar';refresh();
+});
+$('confirm-peer').addEventListener('click',()=>{
+ peerConfirmed=!!fingerprint&&$('peer-fingerprint').value.trim().toLowerCase()===fingerprint;
+ $('compatibility').textContent=peerConfirmed?'Huellas coincidentes. Envío habilitado.':'Las huellas no coinciden. No envíes registros.';
+ refresh();
+});
 function renderRecords(){
  $('records').replaceChildren(...Array.from(seen.values(),r=>{const li=document.createElement('li');li.textContent=r.seq+' · '+r.label;return li;}));
 }
@@ -94,7 +108,9 @@ $('send-test').addEventListener('click',()=>run(async()=>{
 },'Enviar'));
 $('pull-test').addEventListener('click',()=>run(async()=>{
  const page=await client.pull(cursor);
- const records=await readTestPage({page,after:cursor,key});
+ const {records,incompatible:bad}=await inspectTestPage({page,after:cursor,key});
+ for(const seq of bad)incompatible.add(seq);
+ $('incompatible').textContent=incompatible.size?'Registros no descifrados (conservados en el servidor): '+[...incompatible].join(', '):'Sin registros incompatibles detectados.';
  for(const r of records)seen.set(r.id,r);
  cursor=page.cursor;renderRecords();
  $('test-status').textContent=seen.size+' registros descifrados y verificados.'+(page.more?' Pulsa recibir para continuar.':'');
