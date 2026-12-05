@@ -3,7 +3,7 @@ import {createPrivateClient} from './private-client.mjs';
 import {generateRecoveryCode,transferKey,makeTestRecord,inspectTestPage,keyFingerprint} from './private-transfer.mjs';
 let key=null,deviceId,cursor=0,pending=null;
 const seen=new Map(),incompatible=new Set();
-let fingerprint='',peerConfirmed=false;
+let fingerprint='',peerConfirmed=false,nextAuto=0;
 const vaultId='2f00d20f3309469b805214137f9fead8';
 const $=id=>document.getElementById(id);
 let client,connected=false,busy=false;
@@ -31,11 +31,13 @@ function explain(e){
 }
 async function run(action,operation='session'){
  if(busy||!client)return;
+ if(operation!=='session')nextAuto=Date.now()+30000;
  busy=true;refresh();
  try{await action();}catch(e){
   if(operation==='session'||String(e?.message)==='Private relay HTTP 401'){connected=false;status(explain(e));}
   if(operation!=='session'){
    const m=String(e?.message??'');
+   if(m.endsWith('429'))nextAuto=Date.now()+60000;
    let detail=explain(e);
    if(e?.name==='OperationError')detail='No se pudo descifrar. Comprueba que ambos dispositivos usan el mismo código; puede existir un registro anterior cifrado con otro código.';
    else if(e?.name==='TypeError'||e?.name==='TimeoutError')detail='Error de red o tiempo de espera. Reintenta sin generar otro código.';
@@ -49,7 +51,7 @@ async function connect(){
  const session=await client.connect();connected=true;
  status('Sesión autenticada. Caduca: '+new Date(session.expiresAt).toLocaleString('es-ES'));
 }
-$('connect').addEventListener('click',()=>run(connect));
+$('connect').addEventListener('click',()=>run(connect).then(autoReceive));
 $('enroll').addEventListener('click',()=>run(async()=>{
  const secret=$('secret').value;$('secret').value='';
  status('Verificando autorización…');
@@ -88,14 +90,14 @@ $('unlock-key').addEventListener('click',()=>run(async()=>{
  $('compatibility').textContent='Compara la huella con el otro dispositivo antes de enviar.';
  $('recovery').value='';hideRecovery();
  $('test-status').textContent='Clave activa en memoria. Se comprobará al descifrar registros.';
-},'Activar clave'));
+},'Activar clave').then(autoReceive));
 $('peer-fingerprint').addEventListener('input',()=>{
  peerConfirmed=false;$('compatibility').textContent='Pendiente de comparar';refresh();
 });
 $('confirm-peer').addEventListener('click',()=>{
  peerConfirmed=!!fingerprint&&$('peer-fingerprint').value.trim().toLowerCase()===fingerprint;
  $('compatibility').textContent=peerConfirmed?'Huellas coincidentes. Envío habilitado.':'Las huellas no coinciden. No envíes registros.';
- refresh();
+ refresh();autoReceive();
 });
 function renderRecords(){
  $('records').replaceChildren(...Array.from(seen.values(),r=>{const li=document.createElement('li');li.textContent=r.seq+' · '+r.label;return li;}));
@@ -104,17 +106,28 @@ $('send-test').addEventListener('click',()=>run(async()=>{
  pending??=await makeTestRecord({key,deviceId});
  const response=await client.append(pending.bytes);
  if(response.id!==pending.id||!Number.isSafeInteger(response.seq)||response.seq<1)throw Error('Invalid receipt');
- pending=null;$('test-status').textContent='Registro cifrado confirmado: '+response.seq+'. Pulsa recibir en ambos dispositivos.';
+ pending=null;$('test-status').textContent='Registro cifrado confirmado: '+response.seq+'.';
+ await receivePage();
 },'Enviar'));
-$('pull-test').addEventListener('click',()=>run(async()=>{
+async function receivePage(){
  const page=await client.pull(cursor);
  const {records,incompatible:bad}=await inspectTestPage({page,after:cursor,key});
  for(const seq of bad)incompatible.add(seq);
  $('incompatible').textContent=incompatible.size?'Registros no descifrados (conservados en el servidor): '+[...incompatible].join(', '):'Sin registros incompatibles detectados.';
  for(const r of records)seen.set(r.id,r);
  cursor=page.cursor;renderRecords();
- $('test-status').textContent=seen.size+' registros descifrados y verificados.'+(page.more?' Pulsa recibir para continuar.':'');
-},'Recibir'));
+ $('test-status').textContent=seen.size+' registros descifrados y verificados.'+(page.more?' Hay más registros pendientes.':'');
+ $('last-sync').textContent='Última recepción: '+new Date().toLocaleTimeString('es-ES');
+}
+$('pull-test').addEventListener('click',()=>run(receivePage,'Recibir'));
+function autoReceive(){
+ if(!connected||!key||busy||!navigator.onLine||document.visibilityState!=='visible'||Date.now()<nextAuto)return;
+ nextAuto=Date.now()+30000;
+ void run(receivePage,'Recepción automática');
+}
+setInterval(autoReceive,30000);
+window.addEventListener('online',autoReceive);
+document.addEventListener('visibilitychange',autoReceive);
 
 try{
  if(location.origin!=='https://rumbo-sync-lab.pages.dev')throw Error('Unexpected origin');
