@@ -3,8 +3,9 @@ import {envelopeId} from './revision-envelope.mjs';
 export function openOutbox(indexedDB,name='rumbo-outbox-synthetic-v1'){
  if(typeof name!=='string'||!name.startsWith('rumbo-outbox-synthetic-'))return Promise.reject(Error('Only isolated synthetic stores allowed'));
  return new Promise((resolve,reject)=>{
-  const req=indexedDB.open(name,1);
-  req.onupgradeneeded=()=>req.result.createObjectStore('pending',{keyPath:'id'});
+  const req=indexedDB.open(name,2);
+  req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('pending'))req.result.createObjectStore('pending',{keyPath:'id'});if(!req.result.objectStoreNames.contains('confirmed'))req.result.createObjectStore('confirmed',{keyPath:'id'});};
+  req.onblocked=()=>reject(Error('Queue upgrade blocked; close other tabs'));
   req.onerror=()=>reject(req.error);
   req.onsuccess=()=>{const db=req.result;db.onversionchange=()=>db.close();resolve(db);};
  });
@@ -35,23 +36,36 @@ export function pending(db){
   tx.onabort=()=>reject(tx.error??Error('Queue read aborted'));
  });
 }
-function acknowledge(db,id){
+export function confirmed(db){
  return new Promise((resolve,reject)=>{
-  const tx=db.transaction('pending','readwrite');
+  const tx=db.transaction('confirmed','readonly'),req=tx.objectStore('confirmed').getAll();
+  tx.oncomplete=()=>resolve(req.result);tx.onabort=()=>reject(tx.error??Error('Receipt read aborted'));
+ });
+}
+export function retireConfirmed(db,ids){
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction('confirmed','readwrite');tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error??Error('Receipt retirement aborted'));
+  for(const id of ids)tx.objectStore('confirmed').delete(id);
+ });
+}
+function acknowledge(db,entry,ack,retain){
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction(['pending','confirmed'],'readwrite');
   tx.oncomplete=()=>resolve();
   tx.onabort=()=>reject(tx.error??Error('Acknowledgement aborted'));
-  tx.objectStore('pending').delete(id);
+  if(retain)tx.objectStore('confirmed').put({...entry,seq:ack.seq});
+  tx.objectStore('pending').delete(entry.id);
  });
 }
 // Multiple clients may send the same ciphertext; relay idempotency is required.
-export async function flushOutbox(db,transport,{limit=20}={}){
+export async function flushOutbox(db,transport,{limit=20,retainConfirmed=false}={}){
  if(!Number.isInteger(limit)||limit<1||limit>128)throw Error('Invalid flush limit');
  const entries=(await pending(db)).slice(0,limit);
  let sent=0;
  for(const entry of entries){
   const ack=await transport.send(entry);
   if(ack?.id!==entry.id||!Number.isSafeInteger(ack.seq)||ack.seq<1)throw Error('Invalid acknowledgement');
-  await acknowledge(db,entry.id);sent++;
+  await acknowledge(db,entry,ack,retainConfirmed);sent++;
  }
  return {sent,remaining:(await pending(db)).length};
 }

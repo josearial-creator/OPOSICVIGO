@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {webcrypto as crypto} from 'node:crypto';
 import {IDBFactory} from 'fake-indexeddb';
 import {sealRevision} from './revision-envelope.mjs';
-import {openOutbox,enqueue,pending,flushOutbox} from './revision-outbox.mjs';
+import {openOutbox,enqueue,pending,flushOutbox,confirmed,retireConfirmed} from './revision-outbox.mjs';
 const key=()=>crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
 const revision={recordId:'task-1',revisionId:'a',deviceId:'pc',parents:[],value:{text:'synthetic only'},at:'2026-12-04T17:00:00Z'};
 test('ciphertext survives reopening and duplicate enqueue',async()=>{
@@ -36,4 +36,18 @@ test('flush limit leaves unprocessed entries pending',async()=>{
 });
 test('production database names rejected',async()=>{
  await assert.rejects(openOutbox(new IDBFactory(),'rumbo-production'),/isolated/);
+});
+
+test('confirmed ciphertext survives closing before receipt; only durable receipt permits retirement',async()=>{
+ const factory=new IDBFactory(),e=await sealRevision(revision,await key(),crypto);
+ let db=await openOutbox(factory);await enqueue(db,e,crypto);
+ await flushOutbox(db,{send:async x=>({id:x.id,seq:7})},{retainConfirmed:true});
+ assert.equal((await pending(db)).length,0);db.close();
+ db=await openOutbox(factory);assert.deepEqual(await confirmed(db),[{...e,seq:7}]);
+ await retireConfirmed(db,[e.id]);assert.equal((await confirmed(db)).length,0);db.close();
+});
+test('existing version one queue survives schema upgrade',async()=>{
+ const factory=new IDBFactory(),e=await sealRevision(revision,await key(),crypto);
+ await new Promise((resolve,reject)=>{const r=factory.open('rumbo-outbox-synthetic-v1',1);r.onupgradeneeded=()=>r.result.createObjectStore('pending',{keyPath:'id'});r.onerror=()=>reject(r.error);r.onsuccess=()=>{const db=r.result,tx=db.transaction('pending','readwrite');tx.objectStore('pending').add(e);tx.oncomplete=()=>{db.close();resolve();};};});
+ const db=await openOutbox(factory);assert.deepEqual(await pending(db),[e]);assert.deepEqual(await confirmed(db),[]);db.close();
 });
