@@ -1,9 +1,10 @@
+import {openReceivedArchive,archivePage,restoreArchive} from './private-received-archive.mjs';
 import {openOutbox,enqueue,pending as queued,flushOutbox} from './revision-outbox.mjs';
 import {createBrowserKeyStore} from './browser-key-store.mjs';
 import {openBrowserIdentity} from './browser-device.mjs';
 import {createPrivateClient} from './private-client.mjs';
-import {generateRecoveryCode,transferKey,makeTestRecord,inspectTestPage,keyFingerprint} from './private-transfer.mjs';
-let key=null,deviceId,cursor=0,outbox=null,keyStore,remembered=false;
+import {generateRecoveryCode,transferKey,makeTestRecord,keyFingerprint} from './private-transfer.mjs';
+let key=null,deviceId,cursor=0,outbox=null,archive=null,keyStore,remembered=false;
 const seen=new Map(),incompatible=new Set();
 let fingerprint='',peerConfirmed=false,nextAuto=0;
 const vaultId='2f00d20f3309469b805214137f9fead8';
@@ -65,7 +66,7 @@ $('enroll').addEventListener('click',()=>run(async()=>{
 }));
 $('disconnect').addEventListener('click',()=>run(async()=>{
  if(remembered){await keyStore.remove();remembered=false;}
- await client.disconnect();connected=false;key=null;if(outbox)outbox.close();outbox=null;$('queue-status').textContent='Cola cifrada conservada; activa la clave para consultarla.';cursor=0;seen.clear();incompatible.clear();fingerprint='';peerConfirmed=false;$('fingerprint').textContent='Sin huella';$('peer-fingerprint').value='';$('compatibility').textContent='Pendiente de comparar';$('incompatible').textContent='';$('recovery').value='';hideRecovery();$('test-status').textContent='Sin clave activa.';$('records').replaceChildren();$('key-storage').textContent='Clave retirada del navegador.';status('Sesión cerrada. La identidad del navegador se conserva.');
+ await client.disconnect();connected=false;key=null;if(outbox)outbox.close();outbox=null;if(archive)archive.close();archive=null;$('archive-status').textContent='Archivo cifrado conservado.';$('queue-status').textContent='Cola cifrada conservada; activa la clave para consultarla.';cursor=0;seen.clear();incompatible.clear();fingerprint='';peerConfirmed=false;$('fingerprint').textContent='Sin huella';$('peer-fingerprint').value='';$('compatibility').textContent='Pendiente de comparar';$('incompatible').textContent='';$('recovery').value='';hideRecovery();$('test-status').textContent='Sin clave activa.';$('records').replaceChildren();$('key-storage').textContent='Clave retirada del navegador.';status('Sesión cerrada. La identidad del navegador se conserva.');
 }));
 
 function hideRecovery(){
@@ -93,7 +94,7 @@ $('unlock-key').addEventListener('click',()=>run(async()=>{
  const code=$('recovery').value.trim();
  const nextKey=await transferKey(code,vaultId);
  fingerprint=await keyFingerprint(code,vaultId);
- await prepareOutbox();key=nextKey;
+ await prepareOutbox();await prepareArchive(nextKey);key=nextKey;
  $('fingerprint').textContent=fingerprint;peerConfirmed=false;
  $('compatibility').textContent='Compara la huella con el otro dispositivo antes de enviar.';
  $('recovery').value='';hideRecovery();
@@ -129,6 +130,20 @@ async function prepareOutbox(){
  outbox=await openOutbox(indexedDB,'rumbo-outbox-synthetic-private-v1-'+vaultId+'-'+deviceId+'-'+fingerprint);
  await queueStatus();
 }
+function applyReceived(records,bad){
+ for(const seq of bad)incompatible.add(seq);
+ for(const r of records)seen.set(r.id,r);
+ $('incompatible').textContent=incompatible.size?'Registros no descifrados (conservados en el servidor): '+[...incompatible].join(', '):'Sin registros incompatibles detectados.';
+ renderRecords();
+ $('archive-status').textContent='Registros compatibles disponibles localmente: '+seen.size;
+}
+async function prepareArchive(activeKey){
+ if(archive)archive.close();
+ archive=await openReceivedArchive(indexedDB,vaultId,deviceId,fingerprint);
+ const restored=await restoreArchive(archive,activeKey);
+ seen.clear();incompatible.clear();cursor=restored.cursor;
+ applyReceived(restored.records,restored.incompatible);
+}
 async function sendPending(){
  if(!outbox||!peerConfirmed||!connected||!navigator.onLine)return;
  try{
@@ -146,11 +161,8 @@ $('send-test').addEventListener('click',()=>run(async()=>{
 $('flush-test').addEventListener('click',()=>run(async()=>{await sendPending();await receivePage();},'Enviar pendientes'));
 async function receivePage(){
  const page=await client.pull(cursor);
- const {records,incompatible:bad}=await inspectTestPage({page,after:cursor,key});
- for(const seq of bad)incompatible.add(seq);
- $('incompatible').textContent=incompatible.size?'Registros no descifrados (conservados en el servidor): '+[...incompatible].join(', '):'Sin registros incompatibles detectados.';
- for(const r of records)seen.set(r.id,r);
- cursor=page.cursor;renderRecords();
+ const {records,incompatible:bad}=await archivePage(archive,page,cursor,key);
+ cursor=page.cursor;applyReceived(records,bad);
  $('test-status').textContent=seen.size+' registros descifrados y verificados.'+(page.more?' Hay más registros pendientes.':'');
  $('last-sync').textContent='Última recepción: '+new Date().toLocaleTimeString('es-ES');
 }
@@ -177,7 +189,7 @@ try{
  try{
   const saved=await keyStore.load();
   if(saved){
-   fingerprint=saved.fingerprint;await prepareOutbox();key=saved.key;peerConfirmed=saved.confirmed;remembered=true;
+   fingerprint=saved.fingerprint;await prepareOutbox();await prepareArchive(saved.key);key=saved.key;peerConfirmed=saved.confirmed;remembered=true;
    $('fingerprint').textContent=fingerprint;$('peer-fingerprint').value=peerConfirmed?fingerprint:'';
    $('compatibility').textContent=peerConfirmed?'Coincidencia confirmada anteriormente.':'Pendiente de comparar';
    $('key-storage').textContent='Clave recuperada del navegador.';
@@ -189,8 +201,8 @@ try{
  if('serviceWorker' in navigator){
   navigator.serviceWorker.register('/private-shell-sw.js',{scope:'/private-link',updateViaCache:'none'}).then(async registration=>{
    const show=async()=>{
-    const cache=await caches.open('rumbo-private-shell-v168');
-    const ready=!!navigator.serviceWorker.controller&&!!(await cache.match('/private-link'))&&!!(await cache.match('/private-link.bundle.mjs?v=168'));
+    const cache=await caches.open('rumbo-private-shell-v169');
+    const ready=!!navigator.serviceWorker.controller&&!!(await cache.match('/private-link'))&&!!(await cache.match('/private-link.bundle.mjs?v=169'));
     $('offline-shell').textContent=ready?'Copia de la interfaz preparada para abrir sin Internet.':'Preparando copia local; vuelve a abrir cuando esté activa.';
    };
    show();registration.addEventListener('updatefound',()=>registration.installing?.addEventListener('statechange',show));
