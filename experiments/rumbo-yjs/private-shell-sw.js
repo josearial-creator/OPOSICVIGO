@@ -1,6 +1,6 @@
 // Only cache the public synthetic lab shell; never API responses or records.
-const CACHE='rumbo-private-shell-v172';
-const PAGE='/private-link',SCRIPT='/private-link.bundle.mjs?v=172';
+const CACHE='rumbo-private-shell-v173';
+const PAGE='/private-link',SCRIPT='/private-link.bundle.mjs?v=173';
 const ASSETS=[PAGE,SCRIPT];
 self.addEventListener('install',event=>{
  event.waitUntil((async()=>{
@@ -24,7 +24,7 @@ self.addEventListener('fetch',event=>{
    catch{const cached=await caches.match(PAGE,{cacheName:CACHE});if(!cached)return new Response('Abre el laboratorio con Internet para preparar la copia local.',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}});
     return new Response(cached.body,{status:200,headers:cached.headers});}
   })());
- }else if(url.pathname==='/private-link.bundle.mjs'&&url.search==='?v=172'){
+ }else if(url.pathname==='/private-link.bundle.mjs'&&url.search==='?v=173'){
   event.respondWith((async()=>{
    const cached=await caches.match(SCRIPT,{cacheName:CACHE});
    return cached??fetch(req);

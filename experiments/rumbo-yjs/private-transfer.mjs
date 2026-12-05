@@ -1,3 +1,4 @@
+import {validateSharedTask} from './shared-task.mjs';
 import {generateRecoveryCode} from './private-vault.mjs';
 import {deriveSyncKey} from './sync-key.mjs';
 import {sealRevision,openRevision,envelopeId} from './revision-envelope.mjs';
@@ -27,6 +28,7 @@ export async function readTestPage({page,after,key,crypto=globalThis.crypto}){
   if(row.seq!==after+i+1||typeof row.envelope!=='string'||row.envelope.length>87400)throw Error('Invalid row');
   const bytes=Uint8Array.from(atob(row.envelope),s=>s.charCodeAt(0));
   const {revision}=await openRevision(bytes,row.id,key,crypto);
+  if(revision.recordId.startsWith('synthetic-task:')){records.push({seq:row.seq,id:row.id,label:'TAREA-'+revision.recordId.slice(15,23),taskRevision:validateSharedTask(revision)});continue;}
   if(revision.value?.kind!=='synthetic-transfer-v1'||!/^PRUEBA-[a-f0-9]{8}$/.test(revision.value.label))throw Error('Unexpected record');
   records.push({seq:row.seq,id:row.id,label:revision.value.label});
  }
@@ -45,6 +47,7 @@ export async function inspectTestPage({page,after,key,crypto=globalThis.crypto})
   let revision;
   try{({revision}=await openRevision(bytes,row.id,key,crypto));}
   catch(e){if(e?.name!=='OperationError')throw e;incompatible.push(row.seq);continue;}
+  if(revision.recordId.startsWith('synthetic-task:')){records.push({seq:row.seq,id:row.id,label:'TAREA-'+revision.recordId.slice(15,23),taskRevision:validateSharedTask(revision)});continue;}
   if(revision.value?.kind!=='synthetic-transfer-v1'||!/^PRUEBA-[a-f0-9]{8}$/.test(revision.value.label))throw Error('Unexpected record');
   records.push({seq:row.seq,id:row.id,label:revision.value.label});
  }
