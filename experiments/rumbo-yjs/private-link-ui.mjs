@@ -9,11 +9,11 @@ const seen=new Map(),incompatible=new Set();
 let fingerprint='',peerConfirmed=false,nextAuto=0;
 const vaultId='2f00d20f3309469b805214137f9fead8';
 const $=id=>document.getElementById(id);
-let client,connected=false,busy=false;
+let client,connected=false,busy=false,initialized=false,autoBlocked=false;
 const status=s=>{$('status').textContent=s;};
 function refresh(){
  $('connect').disabled=!client||busy||connected;
- $('disconnect').disabled=!client||busy||!connected;
+ $('disconnect').disabled=!client||busy||(!connected&&!key);
  $('enroll').disabled=!client||busy||connected;
  $('secret').disabled=$('enroll').disabled;
  for(const id of ['generate-key','unlock-key','recovery'])$(id).disabled=busy||!connected||!!key;
@@ -36,11 +36,13 @@ function explain(e){
  return 'No se pudo confirmar la operación. Comprueba la conexión o la configuración del laboratorio.';
 }
 async function run(action,operation='session'){
- if(busy||!client)return;
+ if(busy||!client||!initialized)return;
  if(operation!=='session')nextAuto=Date.now()+30000;
  busy=true;refresh();
  try{await action();}catch(e){
   if(operation==='session'||String(e?.message)==='Private relay HTTP 401'){connected=false;status(explain(e));}
+  if(String(e?.message??'').endsWith('401')||String(e?.message??'').endsWith('403'))autoBlocked=true;
+  if(operation==='session')nextAuto=Date.now()+(String(e?.message??'').endsWith('429')?60000:30000);
   if(operation!=='session'){
    const m=String(e?.message??'');
    if(m.endsWith('429'))nextAuto=Date.now()+60000;
@@ -55,10 +57,11 @@ async function run(action,operation='session'){
  }finally{busy=false;refresh();}
 }
 async function connect(){
- const session=await client.connect();connected=true;
+ status('Conectando dispositivo…');
+ const session=await client.connect();connected=true;autoBlocked=false;nextAuto=0;
  status('Sesión autenticada. Caduca: '+new Date(session.expiresAt).toLocaleString('es-ES'));
 }
-$('connect').addEventListener('click',()=>run(connect).then(autoReceive));
+$('connect').addEventListener('click',()=>{autoBlocked=false;void run(connect).then(autoReceive);});
 $('enroll').addEventListener('click',()=>run(async()=>{
  const secret=$('secret').value;$('secret').value='';
  status('Verificando autorización…');
@@ -66,7 +69,7 @@ $('enroll').addEventListener('click',()=>run(async()=>{
 }));
 $('disconnect').addEventListener('click',()=>run(async()=>{
  if(remembered){await keyStore.remove();remembered=false;}
- await client.disconnect();connected=false;key=null;if(outbox)outbox.close();outbox=null;if(archive)archive.close();archive=null;$('archive-status').textContent='Archivo cifrado conservado.';$('queue-status').textContent='Cola cifrada conservada; activa la clave para consultarla.';cursor=0;seen.clear();incompatible.clear();fingerprint='';peerConfirmed=false;$('fingerprint').textContent='Sin huella';$('peer-fingerprint').value='';$('compatibility').textContent='Pendiente de comparar';$('incompatible').textContent='';$('recovery').value='';hideRecovery();$('test-status').textContent='Sin clave activa.';$('records').replaceChildren();$('key-storage').textContent='Clave retirada del navegador.';status('Sesión cerrada. La identidad del navegador se conserva.');
+ try{await client.disconnect();}catch{}connected=false;autoBlocked=true;key=null;if(outbox)outbox.close();outbox=null;if(archive)archive.close();archive=null;$('archive-status').textContent='Archivo cifrado conservado.';$('queue-status').textContent='Cola cifrada conservada; activa la clave para consultarla.';cursor=0;seen.clear();incompatible.clear();fingerprint='';peerConfirmed=false;$('fingerprint').textContent='Sin huella';$('peer-fingerprint').value='';$('compatibility').textContent='Pendiente de comparar';$('incompatible').textContent='';$('recovery').value='';hideRecovery();$('test-status').textContent='Sin clave activa.';$('records').replaceChildren();$('key-storage').textContent='Clave retirada del navegador.';status('Sesión cerrada. La identidad del navegador se conserva.');
 }));
 
 function hideRecovery(){
@@ -168,15 +171,19 @@ async function receivePage(){
 }
 $('pull-test').addEventListener('click',()=>run(receivePage,'Recibir'));
 function autoReceive(){
- if(!connected||!key||busy||!navigator.onLine||document.visibilityState!=='visible'||Date.now()<nextAuto)return;
+ if(!initialized||!key||busy||!navigator.onLine||document.visibilityState!=='visible'||Date.now()<nextAuto)return;
+ if(!connected){
+  if(!remembered||autoBlocked)return;
+  nextAuto=Date.now()+30000;
+  void run(connect).then(()=>{if(connected)autoReceive();});return;
+ }
  nextAuto=Date.now()+30000;
  void run(async()=>{await sendPending();await receivePage();},'Sincronización automática');
 }
 setInterval(autoReceive,30000);
 window.addEventListener('online',()=>{
  refresh();
- if(!connected&&remembered&&key&&!busy)void run(connect).then(autoReceive);
- else autoReceive();
+ autoReceive();
 });
 window.addEventListener('offline',refresh);
 document.addEventListener('visibilitychange',autoReceive);
@@ -193,15 +200,15 @@ try{
    $('fingerprint').textContent=fingerprint;$('peer-fingerprint').value=peerConfirmed?fingerprint:'';
    $('compatibility').textContent=peerConfirmed?'Coincidencia confirmada anteriormente.':'Pendiente de comparar';
    $('key-storage').textContent='Clave recuperada del navegador.';
-   $('test-status').textContent='Clave recuperada. Conecta el dispositivo.';
+   $('test-status').textContent='Clave recuperada. Registros locales disponibles; conexión automática si hay Internet.';
   }
  }catch{$('key-storage').textContent='No se pudo recuperar la clave guardada. Conserva tu código de recuperación.';}
- refresh();
- status(navigator.onLine?'Identidad preparada. Conecta si ya está vinculada o autoriza una sola vez.':'Sin Internet. Puedes guardar registros si la clave está recuperada.');
+ initialized=true;refresh();
+ status(navigator.onLine?(remembered?'Identidad preparada. Iniciando conexión automática.':'Identidad preparada. Conecta si ya está vinculada o autoriza una sola vez.'):'Sin Internet. Puedes guardar registros si la clave está recuperada.');
  if('serviceWorker' in navigator){
   navigator.serviceWorker.register('/private-shell-sw.js',{scope:'/private-link',updateViaCache:'none'}).then(async registration=>{
    const show=async()=>{
-    const cache=await caches.open('rumbo-private-shell-v169');
+    const cache=await caches.open('rumbo-private-shell-v170');
     const ready=!!navigator.serviceWorker.controller&&!!(await cache.match('/private-link'))&&!!(await cache.match('/private-link.bundle.mjs?v=169'));
     $('offline-shell').textContent=ready?'Copia de la interfaz preparada para abrir sin Internet.':'Preparando copia local; vuelve a abrir cuando esté activa.';
    };
@@ -209,5 +216,6 @@ try{
    navigator.serviceWorker.addEventListener('controllerchange',show);
   }).catch(()=>{$('offline-shell').textContent='No se pudo preparar la apertura sin Internet.';});
  }else $('offline-shell').textContent='Este navegador no permite la apertura sin Internet.';
+ autoReceive();
 
 }catch{$('device').textContent='Identidad no disponible';status('No se pudo preparar la identidad en este navegador.');refresh();}
