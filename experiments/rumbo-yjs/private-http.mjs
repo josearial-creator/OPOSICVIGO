@@ -24,8 +24,9 @@ export function createPrivateHttp({storage,vaultId,adminSecret,enabled=false,cry
   if(admin&&!await authorized(request,adminSecret))return reply(401,{error:'Unauthorized'});
   const json=async()=>{if(request.headers.get('Content-Type')!=='application/json')throw Error('Invalid content type');return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await body(request,8192)));};
   try{
+   if(path==='/private/admin/enrollment-challenge'&&method==='POST')return reply(200,await registry.issueEnrollment((await json()).deviceId));
    if(path==='/private/admin/enroll'&&method==='POST'){
-    const p=await json();await registry.enroll({challenge:p.challenge,publicJwk:p.publicJwk,signature:signature(p.signature)});return reply(201,{ok:true});
+    const p=await json();await registry.enroll({challenge:p.challenge,publicJwk:p.publicJwk,signature:signature(p.signature),requireIssued:true});return reply(201,{ok:true});
    }
    if(path==='/private/admin/devices'&&method==='GET')return reply(200,{devices:await registry.list()});
    if(path==='/private/admin/revoke'&&method==='POST'){await registry.revoke((await json()).deviceId);return reply(200,{ok:true});}
