@@ -17,10 +17,16 @@ test('disabled by default and admin credential separate from session',async()=>{
 test('HTTP enrollment, login, ciphertext transfer, renewal and revocation',async()=>{
  const handle=createPrivateHttp({storage:storage(),vaultId,adminSecret,crypto,enabled:true});
  const identity=await createDeviceIdentity(crypto);
- const c=createDeviceChallenge({vaultId,deviceId:identity.deviceId,crypto});
+ const arbitrary=createDeviceChallenge({vaultId,deviceId:identity.deviceId,crypto});
+ const arbitraryProof={challenge:arbitrary,publicJwk:identity.publicJwk,signature:hex(await signDeviceChallenge({identity,challenge:arbitrary,crypto}))};
+ assert.equal((await handle(req('/private/admin/enroll','POST',adminSecret,arbitraryProof))).status,401);
+ assert.equal((await handle(req('/private/admin/enrollment-challenge','POST','wrong',{deviceId:identity.deviceId}))).status,401);
+ const issued=await handle(req('/private/admin/enrollment-challenge','POST',adminSecret,{deviceId:identity.deviceId}));assert.equal(issued.status,200);
+ const c=await issued.json();
  const p={challenge:c,publicJwk:identity.publicJwk,signature:hex(await signDeviceChallenge({identity,challenge:c,crypto}))};
  assert.equal((await handle(req('/private/admin/enroll','POST','wrong',p))).status,401);
  assert.equal((await handle(req('/private/admin/enroll','POST',adminSecret,p))).status,201);
+ assert.equal((await handle(req('/private/admin/enroll','POST',adminSecret,p))).status,401);
  const challenge=await (await handle(req('/private/challenge','POST','',{deviceId:identity.deviceId}))).json();
  const proof={challenge,signature:hex(await signDeviceChallenge({identity,challenge,crypto}))};
  const login=await handle(req('/private/login','POST','',proof));assert.equal(login.status,200);
@@ -37,4 +43,19 @@ test('HTTP enrollment, login, ciphertext transfer, renewal and revocation',async
  assert.equal((await handle(req('/private/admin/revoke','POST',adminSecret,{deviceId:identity.deviceId}))).status,200);
  assert.equal((await handle(req('/private/updates','GET',renewed.token))).status,401);
  assert.equal((await handle(req('/private/updates','POST',renewed.token,bytes))).status,401);
+});
+
+test('server enrollment challenge expires and cannot be reused',async()=>{
+ let now=0;
+ const handle=createPrivateHttp({storage:storage(),vaultId,adminSecret,crypto,enabled:true,clock:()=>now});
+ const identity=await createDeviceIdentity(crypto);
+ const c=await (await handle(req('/private/admin/enrollment-challenge','POST',adminSecret,{deviceId:identity.deviceId}))).json();
+ const p={challenge:c,publicJwk:identity.publicJwk,signature:hex(await signDeviceChallenge({identity,challenge:c,crypto}))};
+ now=60000;
+ assert.equal((await handle(req('/private/admin/enroll','POST',adminSecret,p))).status,401);
+ assert.equal((await handle(req('/private/admin/enroll','POST',adminSecret,p))).status,401);
+ const c2=await (await handle(req('/private/admin/enrollment-challenge','POST',adminSecret,{deviceId:identity.deviceId}))).json();
+ const p2={...p,challenge:c2,signature:hex(await signDeviceChallenge({identity,challenge:c2,crypto}))};
+ const results=await Promise.all([handle(req('/private/admin/enroll','POST',adminSecret,p2)),handle(req('/private/admin/enroll','POST',adminSecret,p2))]);
+ assert.deepEqual(results.map(x=>x.status).sort(),[201,401]);
 });
