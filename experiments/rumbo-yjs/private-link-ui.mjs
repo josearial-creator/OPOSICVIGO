@@ -161,7 +161,11 @@ function autoReceive(){
  void run(async()=>{await sendPending();await receivePage();},'Sincronización automática');
 }
 setInterval(autoReceive,30000);
-window.addEventListener('online',()=>{refresh();autoReceive();});
+window.addEventListener('online',()=>{
+ refresh();
+ if(!connected&&remembered&&key&&!busy)void run(connect).then(autoReceive);
+ else autoReceive();
+});
 window.addEventListener('offline',refresh);
 document.addEventListener('visibilitychange',autoReceive);
 
@@ -181,5 +185,13 @@ try{
   }
  }catch{$('key-storage').textContent='No se pudo recuperar la clave guardada. Conserva tu código de recuperación.';}
  refresh();
- status('Identidad preparada. Conecta si ya está vinculada o autoriza una sola vez.');
+ status(navigator.onLine?'Identidad preparada. Conecta si ya está vinculada o autoriza una sola vez.':'Sin Internet. Puedes guardar registros si la clave está recuperada.');
+ if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('/private-shell-sw.js',{scope:'/private-link.html',updateViaCache:'none'}).then(async registration=>{
+   const show=()=>{$('offline-shell').textContent=registration.active?'Copia de la interfaz preparada para abrir sin Internet.':'Preparando copia local; vuelve a abrir cuando esté activa.';};
+   show();registration.addEventListener('updatefound',()=>registration.installing?.addEventListener('statechange',show));
+   navigator.serviceWorker.addEventListener('controllerchange',show);
+  }).catch(()=>{$('offline-shell').textContent='No se pudo preparar la apertura sin Internet.';});
+ }else $('offline-shell').textContent='Este navegador no permite la apertura sin Internet.';
+
 }catch{$('device').textContent='Identidad no disponible';status('No se pudo preparar la identidad en este navegador.');refresh();}

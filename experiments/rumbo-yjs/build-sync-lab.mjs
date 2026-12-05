@@ -9,3 +9,5 @@ await build({entryPoints:[resolve(root,'sync-lab-ui.mjs')],bundle:true,format:'e
 
 await copyFile(resolve(root,'private-link.html'),resolve(out,'private-link.html'));
 await build({entryPoints:[resolve(root,'private-link-ui.mjs')],bundle:true,format:'esm',platform:'browser',target:'es2022',outfile:resolve(out,'private-link.bundle.mjs'),minify:true});
+
+await copyFile(resolve(root,'private-shell-sw.js'),resolve(out,'private-shell-sw.js'));
