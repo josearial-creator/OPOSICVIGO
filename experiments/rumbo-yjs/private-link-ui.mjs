@@ -1,7 +1,8 @@
+import {createBrowserKeyStore} from './browser-key-store.mjs';
 import {openBrowserIdentity} from './browser-device.mjs';
 import {createPrivateClient} from './private-client.mjs';
 import {generateRecoveryCode,transferKey,makeTestRecord,inspectTestPage,keyFingerprint} from './private-transfer.mjs';
-let key=null,deviceId,cursor=0,pending=null;
+let key=null,deviceId,cursor=0,pending=null,keyStore,remembered=false;
 const seen=new Map(),incompatible=new Set();
 let fingerprint='',peerConfirmed=false,nextAuto=0;
 const vaultId='2f00d20f3309469b805214137f9fead8';
@@ -18,6 +19,8 @@ function refresh(){
  $('generate-key').disabled=busy||!connected||!!key||!!$('recovery').value;
  $('peer-fingerprint').disabled=busy||!connected||!key;
  $('confirm-peer').disabled=busy||!connected||!key||peerConfirmed;
+ $('remember-key').disabled=busy||!connected||!key||!peerConfirmed||remembered||!keyStore;
+ $('forget-key').disabled=busy||!keyStore||!remembered;
  $('send-test').disabled=busy||!connected||!key||!peerConfirmed;
  $('pull-test').disabled=busy||!connected||!key;
 }
@@ -58,7 +61,8 @@ $('enroll').addEventListener('click',()=>run(async()=>{
  await client.enroll(secret);status('Dispositivo autorizado. Autenticando…');await connect();
 }));
 $('disconnect').addEventListener('click',()=>run(async()=>{
- await client.disconnect();connected=false;key=null;pending=null;cursor=0;seen.clear();incompatible.clear();fingerprint='';peerConfirmed=false;$('fingerprint').textContent='Sin huella';$('peer-fingerprint').value='';$('compatibility').textContent='Pendiente de comparar';$('incompatible').textContent='';$('recovery').value='';hideRecovery();$('test-status').textContent='Sin clave activa.';$('records').replaceChildren();status('Sesión cerrada. La identidad del navegador se conserva.');
+ if(remembered){await keyStore.remove();remembered=false;}
+ await client.disconnect();connected=false;key=null;pending=null;cursor=0;seen.clear();incompatible.clear();fingerprint='';peerConfirmed=false;$('fingerprint').textContent='Sin huella';$('peer-fingerprint').value='';$('compatibility').textContent='Pendiente de comparar';$('incompatible').textContent='';$('recovery').value='';hideRecovery();$('test-status').textContent='Sin clave activa.';$('records').replaceChildren();$('key-storage').textContent='Clave retirada del navegador.';status('Sesión cerrada. La identidad del navegador se conserva.');
 }));
 
 function hideRecovery(){
@@ -99,6 +103,15 @@ $('confirm-peer').addEventListener('click',()=>{
  $('compatibility').textContent=peerConfirmed?'Huellas coincidentes. Envío habilitado.':'Las huellas no coinciden. No envíes registros.';
  refresh();autoReceive();
 });
+$('remember-key').addEventListener('click',()=>run(async()=>{
+ if(!peerConfirmed||!key||!keyStore)return;
+ await keyStore.save({key,fingerprint,confirmed:true});remembered=true;
+ $('key-storage').textContent='Clave guardada en este navegador. No se guarda el código de recuperación.';
+},'Guardar clave'));
+$('forget-key').addEventListener('click',()=>run(async()=>{
+ await keyStore.remove();remembered=false;
+ $('key-storage').textContent='Clave retirada del almacenamiento. Sigue activa hasta cerrar la sesión o recargar.';
+},'Retirar clave'));
 function renderRecords(){
  $('records').replaceChildren(...Array.from(seen.values(),r=>{const li=document.createElement('li');li.textContent=r.seq+' · '+r.label;return li;}));
 }
@@ -133,7 +146,17 @@ try{
  if(location.origin!=='https://rumbo-sync-lab.pages.dev')throw Error('Unexpected origin');
  const identity=await openBrowserIdentity(indexedDB,vaultId);
  deviceId=identity.deviceId;$('device').textContent=identity.deviceId;
- client=createPrivateClient({identity,vaultId});refresh();
- // Do not automatically create sessions on reload; avoids accidental concurrent session replacement.
+ client=createPrivateClient({identity,vaultId});keyStore=createBrowserKeyStore(indexedDB,vaultId,deviceId);
+ try{
+  const saved=await keyStore.load();
+  if(saved){
+   key=saved.key;fingerprint=saved.fingerprint;peerConfirmed=saved.confirmed;remembered=true;
+   $('fingerprint').textContent=fingerprint;$('peer-fingerprint').value=peerConfirmed?fingerprint:'';
+   $('compatibility').textContent=peerConfirmed?'Coincidencia confirmada anteriormente.':'Pendiente de comparar';
+   $('key-storage').textContent='Clave recuperada del navegador.';
+   $('test-status').textContent='Clave recuperada. Conecta el dispositivo.';
+  }
+ }catch{$('key-storage').textContent='No se pudo recuperar la clave guardada. Conserva tu código de recuperación.';}
+ refresh();
  status('Identidad preparada. Conecta si ya está vinculada o autoriza una sola vez.');
 }catch{$('device').textContent='Identidad no disponible';status('No se pudo preparar la identidad en este navegador.');refresh();}
