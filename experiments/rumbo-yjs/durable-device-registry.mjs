@@ -7,13 +7,35 @@ export function createDurableRegistry({storage,vaultId,clock=()=>Date.now(),cryp
  const read=async s=>await s.get(key)??{devices:[]};
  const active=(state,id)=>{const d=state.devices.find(d=>d.id===id);if(!d||d.revoked)throw Error('Device not authorized');return d;};
  return {
-  async enroll({challenge,publicJwk,signature}){
+  async issueEnrollment(deviceId){
+   const challenge=createDeviceChallenge({vaultId,deviceId,crypto});
+   await storage.transaction(async tx=>{
+    const state=await read(tx);
+    if(state.devices.length>=maxDevices||state.devices.some(d=>d.id===deviceId))throw Error('Enrollment unavailable');
+    const now=clock(),pending=(state.enrollment??[]).filter(p=>p.expiresAt>now&&p.deviceId!==deviceId);
+    if(pending.length>=maxDevices)throw Error('Enrollment unavailable');
+    pending.push({deviceId,nonce:challenge.nonce,expiresAt:now+ttl});
+    state.enrollment=pending;await tx.put(key,state);
+   });return challenge;
+  },
+  async enroll({challenge,publicJwk,signature,requireIssued=false}){
    if(challenge.vaultId!==vaultId)throw Error('Unexpected vault');
+   let expiresAt;
+   if(requireIssued){
+    expiresAt=await storage.transaction(async tx=>{
+     const state=await read(tx),pending=state.enrollment??[];
+     const entry=pending.find(p=>p.deviceId===challenge.deviceId&&p.nonce===challenge.nonce);
+     if(!entry)throw Error('Invalid challenge');
+     state.enrollment=pending.filter(p=>p!==entry);await tx.put(key,state);return entry.expiresAt;
+    });
+    if(clock()>=expiresAt)throw Error('Expired challenge');
+   }
    const jwk=JSON.parse(JSON.stringify(publicJwk));
    if(!await verifyDeviceChallenge({challenge,publicJwk:jwk,signature,crypto}))throw Error('Invalid device proof');
    await storage.transaction(async tx=>{
     const state=await read(tx);
     if(state.devices.length>=maxDevices||state.devices.some(d=>d.id===challenge.deviceId))throw Error('Enrollment unavailable');
+    if(requireIssued&&clock()>=expiresAt)throw Error('Expired challenge');
     state.devices.push({id:challenge.deviceId,publicJwk:jwk,revoked:false,challenge:null});
     await tx.put(key,state);
    });
