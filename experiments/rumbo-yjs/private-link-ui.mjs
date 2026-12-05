@@ -1,3 +1,4 @@
+import {mountConflictDemo} from './conflict-demo.mjs';
 import {openReceivedArchive,archivePage,restoreArchive} from './private-received-archive.mjs';
 import {openOutbox,enqueue,pending as queued,flushOutbox} from './revision-outbox.mjs';
 import {createBrowserKeyStore} from './browser-key-store.mjs';
@@ -188,6 +189,7 @@ window.addEventListener('online',()=>{
 window.addEventListener('offline',refresh);
 document.addEventListener('visibilitychange',autoReceive);
 
+mountConflictDemo(document);
 try{
  if(location.origin!=='https://rumbo-sync-lab.pages.dev')throw Error('Unexpected origin');
  const identity=await openBrowserIdentity(indexedDB,vaultId);
@@ -208,8 +210,8 @@ try{
  if('serviceWorker' in navigator){
   navigator.serviceWorker.register('/private-shell-sw.js',{scope:'/private-link',updateViaCache:'none'}).then(async registration=>{
    const show=async()=>{
-    const cache=await caches.open('rumbo-private-shell-v170');
-    const ready=!!navigator.serviceWorker.controller&&!!(await cache.match('/private-link'))&&!!(await cache.match('/private-link.bundle.mjs?v=169'));
+    const cache=await caches.open('rumbo-private-shell-v172');
+    const ready=!!navigator.serviceWorker.controller&&!!(await cache.match('/private-link'))&&!!(await cache.match('/private-link.bundle.mjs?v=172'));
     $('offline-shell').textContent=ready?'Copia de la interfaz preparada para abrir sin Internet.':'Preparando copia local; vuelve a abrir cuando esté activa.';
    };
    show();registration.addEventListener('updatefound',()=>registration.installing?.addEventListener('statechange',show));
