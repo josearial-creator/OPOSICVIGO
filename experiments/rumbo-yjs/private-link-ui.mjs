@@ -13,6 +13,8 @@ function refresh(){
  $('enroll').disabled=!client||busy||connected;
  $('secret').disabled=$('enroll').disabled;
  for(const id of ['generate-key','unlock-key','recovery'])$(id).disabled=busy||!connected||!!key;
+ for(const id of ['show-key','copy-key'])$(id).disabled=busy||!connected||!!key||!$('recovery').value;
+ $('generate-key').disabled=busy||!connected||!!key||!!$('recovery').value;
  $('send-test').disabled=busy||!connected||!key;
  $('pull-test').disabled=busy||!connected||!key;
 }
@@ -40,13 +42,34 @@ $('enroll').addEventListener('click',()=>run(async()=>{
  await client.enroll(secret);status('Dispositivo autorizado. Autenticando…');await connect();
 }));
 $('disconnect').addEventListener('click',()=>run(async()=>{
- await client.disconnect();connected=false;key=null;pending=null;cursor=0;seen.clear();$('recovery').value='';$('test-status').textContent='Sin clave activa.';$('records').replaceChildren();status('Sesión cerrada. La identidad del navegador se conserva.');
+ await client.disconnect();connected=false;key=null;pending=null;cursor=0;seen.clear();$('recovery').value='';hideRecovery();$('test-status').textContent='Sin clave activa.';$('records').replaceChildren();status('Sesión cerrada. La identidad del navegador se conserva.');
 }));
 
-$('generate-key').addEventListener('click',()=>{$('recovery').value=generateRecoveryCode();$('test-status').textContent='Copia el código en un lugar privado y pásalo al otro dispositivo antes de activar la clave. No lo compartas por chat.';});
+function hideRecovery(){
+ $('recovery').type='password';$('show-key').textContent='Mostrar código';$('show-key').setAttribute('aria-pressed','false');
+}
+$('recovery').addEventListener('input',refresh);
+$('show-key').addEventListener('click',()=>{
+ if($('recovery').type==='text'){hideRecovery();return;}
+ $('recovery').type='text';$('show-key').textContent='Ocultar código';$('show-key').setAttribute('aria-pressed','true');
+});
+$('copy-key').addEventListener('click',async()=>{
+ const code=$('recovery').value.trim();
+ if(!/^R1-[a-f0-9]{64}$/.test(code)){$('test-status').textContent='Código incompleto o inválido.';return;}
+ try{
+  await navigator.clipboard.writeText(code);
+  $('test-status').textContent='Código copiado. Guárdalo de forma privada antes de activar la clave.';
+ }catch{
+  $('recovery').type='text';$('show-key').textContent='Ocultar código';$('show-key').setAttribute('aria-pressed','true');
+  $('recovery').focus();$('recovery').select();
+  $('test-status').textContent='El navegador no permite copiar automáticamente. Copia manualmente el código seleccionado.';
+ }
+});
+$('generate-key').addEventListener('click',()=>{if($('recovery').value)return;$('recovery').value=generateRecoveryCode();refresh();$('test-status').textContent='Copia el código en un lugar privado y pásalo al otro dispositivo antes de activar la clave. No lo compartas por chat.';});
 $('unlock-key').addEventListener('click',()=>run(async()=>{
- const code=$('recovery').value.trim();$('recovery').value='';
+ const code=$('recovery').value.trim();
  key=await transferKey(code,vaultId);
+ $('recovery').value='';hideRecovery();
  $('test-status').textContent='Clave activa en memoria. Se comprobará al descifrar registros.';
 }));
 function renderRecords(){
