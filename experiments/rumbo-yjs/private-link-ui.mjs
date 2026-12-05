@@ -187,8 +187,12 @@ try{
  refresh();
  status(navigator.onLine?'Identidad preparada. Conecta si ya está vinculada o autoriza una sola vez.':'Sin Internet. Puedes guardar registros si la clave está recuperada.');
  if('serviceWorker' in navigator){
-  navigator.serviceWorker.register('/private-shell-sw.js',{scope:'/private-link.html',updateViaCache:'none'}).then(async registration=>{
-   const show=()=>{$('offline-shell').textContent=registration.active?'Copia de la interfaz preparada para abrir sin Internet.':'Preparando copia local; vuelve a abrir cuando esté activa.';};
+  navigator.serviceWorker.register('/private-shell-sw.js',{scope:'/private-link',updateViaCache:'none'}).then(async registration=>{
+   const show=async()=>{
+    const cache=await caches.open('rumbo-private-shell-v168');
+    const ready=!!navigator.serviceWorker.controller&&!!(await cache.match('/private-link'))&&!!(await cache.match('/private-link.bundle.mjs?v=168'));
+    $('offline-shell').textContent=ready?'Copia de la interfaz preparada para abrir sin Internet.':'Preparando copia local; vuelve a abrir cuando esté activa.';
+   };
    show();registration.addEventListener('updatefound',()=>registration.installing?.addEventListener('statechange',show));
    navigator.serviceWorker.addEventListener('controllerchange',show);
   }).catch(()=>{$('offline-shell').textContent='No se pudo preparar la apertura sin Internet.';});
