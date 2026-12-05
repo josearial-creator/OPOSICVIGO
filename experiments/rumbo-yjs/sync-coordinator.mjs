@@ -1,6 +1,6 @@
 import {flushOutbox,pending} from './revision-outbox.mjs';
 // Synthetic-only coordinator. Does not capture edits or run outside the open page.
-export function createCoordinator({db,outbox,transport,key,online=()=>globalThis.navigator?.onLine!==false,clock=()=>Date.now(),notify=()=>{}}){
+export function createCoordinator({db,outbox,transport,key,online=()=>globalThis.navigator?.onLine!==false,clock=()=>Date.now(),notify=()=>{},onError=()=>{}}){
  let running=null,failures=0,retryAt=0,stopped=false;
  const publish=status=>{try{notify(status);}catch{}return status;};
  async function cycle(){
@@ -14,7 +14,8 @@ export function createCoordinator({db,outbox,transport,key,online=()=>globalThis
    failures=0;retryAt=0;
    const remaining=(await pending(outbox)).length;
    return publish({state:remaining||received.more?'pending':'synced',sent:sent.sent,remaining,cursor:received.cursor,more:received.more});
-  }catch{
+  }catch(error){
+   try{onError(error);}catch{}
    failures++;retryAt=clock()+Math.min(300000,1000*2**Math.min(failures-1,9));
    return publish({state:'retry',retryAt});
   }
