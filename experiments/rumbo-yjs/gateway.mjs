@@ -21,7 +21,7 @@ export async function gateway(request,env){
  if(!await authorized(request,env.EXPERIMENTAL_RELAY_TOKEN))return withCors(reply(401,'Unauthorized'));
  if(request.method==='POST'&&request.headers.get('Content-Type')!=='application/octet-stream')return withCors(reply(415,'Unsupported media type'));
  try{
-  const stub=env.EXPERIMENTAL_RELAY.get(env.EXPERIMENTAL_RELAY.idFromName('synthetic-laboratory-v1'));
+  const stub=env.EXPERIMENTAL_RELAY.get(env.EXPERIMENTAL_RELAY.idFromName('synthetic-laboratory-v2'));
   return withCors(await stub.fetch(request));
  }catch{return withCors(reply(503,'Experimental storage unavailable'));}
 }
