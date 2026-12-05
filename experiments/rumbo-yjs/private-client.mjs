@@ -1,0 +1,51 @@
+import {signDeviceChallenge} from './device-identity.mjs';
+const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');
+const base='https://rumbo-private-sync-experiment.jose-arial.workers.dev';
+export function createPrivateClient({identity,vaultId,fetcher=globalThis.fetch,crypto=globalThis.crypto,clock=()=>Date.now()}){
+ if(typeof vaultId!=='string'||!/^[a-f0-9]{32}$/.test(vaultId))throw Error('Invalid vault');
+ let session=null,inflight=null;
+ async function call(path,method='POST',data,token){
+  const headers={};if(token)headers.Authorization='Bearer '+token;
+  let body;if(data!==undefined){headers['Content-Type']='application/json';body=JSON.stringify(data);}
+  const res=await fetcher(base+path,{method,headers,body,credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)});
+  if(!res.ok)throw Error('Private relay HTTP '+res.status);
+  return res.json();
+ }
+ async function proof(challenge){
+  if(challenge?.vaultId!==vaultId||challenge.deviceId!==identity.deviceId)throw Error('Unexpected challenge');
+  return {challenge,signature:hex(await signDeviceChallenge({identity,challenge,crypto}))};
+ }
+ function accept(value){
+  if(typeof value?.token!=='string'||!/^[a-f0-9]{64}$/.test(value.token)||!Number.isSafeInteger(value.expiresAt)||value.expiresAt<=clock())throw Error('Invalid session response');
+  session=value;return session;
+ }
+ async function login(){
+  const challenge=await call('/private/challenge','POST',{deviceId:identity.deviceId});
+  return accept(await call('/private/login','POST',await proof(challenge)));
+ }
+ async function ensure(){
+  if(session&&session.expiresAt-clock()>60000)return session;
+  if(session&&session.expiresAt>clock()){
+   try{return accept(await call('/private/renew','POST',undefined,session.token));}
+   catch(e){if(e.message!=='Private relay HTTP 401')throw e;session=null;}
+  }
+  return login();
+ }
+ return {
+  // Admin secret is passed for explicit enrollment only, never persisted.
+  async enroll(adminSecret){
+   if(typeof adminSecret!=='string'||!/^[a-f0-9]{64}$/.test(adminSecret))throw Error('Invalid admin credential');
+   const challenge=await call('/private/admin/enrollment-challenge','POST',{deviceId:identity.deviceId},adminSecret);
+   await call('/private/admin/enroll','POST',{...await proof(challenge),publicJwk:identity.publicJwk},adminSecret);
+  },
+  async connect(){
+   if(!inflight)inflight=ensure().finally(()=>{inflight=null;});
+   const s=await inflight;return {expiresAt:s.expiresAt};
+  },
+  async disconnect(){
+   if(inflight)await inflight.catch(()=>{});
+   const previous=session;session=null;
+   if(previous)await call('/private/logout','POST',undefined,previous.token);
+  }
+ };
+}
