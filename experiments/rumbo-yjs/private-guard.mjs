@@ -2,7 +2,7 @@
 // never derive rate-limit identity from arbitrary client headers.
 const reply=(status,error,extra={})=>Response.json({error},{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...extra}});
 const routes=new Map([
- ['/private/admin/enroll',['POST']],['/private/admin/devices',['GET']],['/private/admin/revoke',['POST']],
+ ['/private/admin/enrollment-challenge',['POST']],['/private/admin/enroll',['POST']],['/private/admin/devices',['GET']],['/private/admin/revoke',['POST']],
  ['/private/challenge',['POST']],['/private/login',['POST']],['/private/renew',['POST']],['/private/logout',['POST']],['/private/updates',['GET','POST']]
 ]);
 export function createPrivateGuard({storage,handler,allowedOrigin,enabled=false,clock=()=>Date.now(),windowMs=60000,maxRequests=120,maxAuthRequests=20}){
