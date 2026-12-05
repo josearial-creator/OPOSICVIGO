@@ -26,10 +26,21 @@ function explain(e){
  if(m==='Invalid admin credential')return 'La credencial experimental debe tener 64 caracteres hexadecimales.';
  return 'No se pudo confirmar la operación. Comprueba la conexión o la configuración del laboratorio.';
 }
-async function run(action){
+async function run(action,operation='session'){
  if(busy||!client)return;
  busy=true;refresh();
- try{await action();}catch(e){connected=false;status(explain(e));}finally{busy=false;refresh();}
+ try{await action();}catch(e){
+  if(operation==='session'||String(e?.message)==='Private relay HTTP 401'){connected=false;status(explain(e));}
+  if(operation!=='session'){
+   const m=String(e?.message??'');
+   let detail=explain(e);
+   if(e?.name==='OperationError')detail='No se pudo descifrar. Comprueba que ambos dispositivos usan el mismo código; puede existir un registro anterior cifrado con otro código.';
+   else if(e?.name==='TypeError'||e?.name==='TimeoutError')detail='Error de red o tiempo de espera. Reintenta sin generar otro código.';
+   else if(/^Private relay HTTP [0-9]{3}$/.test(m))detail=m;
+   else if(['Invalid page','Invalid row','Envelope digest mismatch','Invalid receipt','Unexpected record','Invalid recovery code'].includes(m))detail=m;
+   $('test-status').textContent=operation+': '+detail;
+  }
+ }finally{busy=false;refresh();}
 }
 async function connect(){
  const session=await client.connect();connected=true;
@@ -71,7 +82,7 @@ $('unlock-key').addEventListener('click',()=>run(async()=>{
  key=await transferKey(code,vaultId);
  $('recovery').value='';hideRecovery();
  $('test-status').textContent='Clave activa en memoria. Se comprobará al descifrar registros.';
-}));
+},'Activar clave'));
 function renderRecords(){
  $('records').replaceChildren(...Array.from(seen.values(),r=>{const li=document.createElement('li');li.textContent=r.seq+' · '+r.label;return li;}));
 }
@@ -80,14 +91,14 @@ $('send-test').addEventListener('click',()=>run(async()=>{
  const response=await client.append(pending.bytes);
  if(response.id!==pending.id||!Number.isSafeInteger(response.seq)||response.seq<1)throw Error('Invalid receipt');
  pending=null;$('test-status').textContent='Registro cifrado confirmado: '+response.seq+'. Pulsa recibir en ambos dispositivos.';
-}));
+},'Enviar'));
 $('pull-test').addEventListener('click',()=>run(async()=>{
  const page=await client.pull(cursor);
  const records=await readTestPage({page,after:cursor,key});
  for(const r of records)seen.set(r.id,r);
  cursor=page.cursor;renderRecords();
  $('test-status').textContent=seen.size+' registros descifrados y verificados.'+(page.more?' Pulsa recibir para continuar.':'');
-}));
+},'Recibir'));
 
 try{
  if(location.origin!=='https://rumbo-sync-lab.pages.dev')throw Error('Unexpected origin');
