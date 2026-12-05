@@ -7,6 +7,7 @@ preview_urls = false
 [vars]
 PRIVATE_ENABLED = "disabled"
 PRIVATE_ORIGIN = "https://rumbo-sync-lab.pages.dev"
+PRIVATE_VAULT_ID = "2f00d20f3309469b805214137f9fead8"
 
 [[durable_objects.bindings]]
 name = "PRIVATE_RELAY"
