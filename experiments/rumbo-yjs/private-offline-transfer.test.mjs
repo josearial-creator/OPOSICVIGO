@@ -1,0 +1,21 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {webcrypto as crypto} from 'node:crypto';
+import {IDBFactory} from 'fake-indexeddb';
+import {openOutbox,enqueue,pending,flushOutbox} from './revision-outbox.mjs';
+import {makeTestRecord} from './private-transfer.mjs';
+test('offline ciphertext survives closing and retries with the same id after failure',async()=>{
+ const factory=new IDBFactory(),name='rumbo-outbox-synthetic-private-test';
+ const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+ const envelope=await makeTestRecord({key,deviceId:'offline-device',crypto});
+ let db=await openOutbox(factory,name);
+ await enqueue(db,envelope,crypto);db.close();
+ db=await openOutbox(factory,name);
+ assert.equal((await pending(db)).length,1);
+ await assert.rejects(flushOutbox(db,{send:async()=>{throw Error('offline');}}),/offline/);
+ assert.equal((await pending(db))[0].id,envelope.id);
+ await assert.rejects(flushOutbox(db,{send:async()=>({id:'invalid',seq:1})}),/Invalid acknowledgement/);
+ assert.equal((await pending(db)).length,1);
+ assert.deepEqual(await flushOutbox(db,{send:async entry=>{assert.equal(entry.id,envelope.id);assert.deepEqual(entry.bytes,envelope.bytes);return {id:entry.id,seq:1};}}),{sent:1,remaining:0});
+ db.close();
+});
