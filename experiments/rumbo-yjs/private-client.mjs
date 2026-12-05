@@ -6,7 +6,7 @@ export function createPrivateClient({identity,vaultId,fetcher=globalThis.fetch,c
  let session=null,inflight=null;
  async function call(path,method='POST',data,token){
   const headers={};if(token)headers.Authorization='Bearer '+token;
-  let body;if(data!==undefined){headers['Content-Type']='application/json';body=JSON.stringify(data);}
+  let body;if(data instanceof Uint8Array){headers['Content-Type']='application/octet-stream';body=data;}else if(data!==undefined){headers['Content-Type']='application/json';body=JSON.stringify(data);}
   const res=await fetcher(base+path,{method,headers,body,credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)});
   if(!res.ok)throw Error('Private relay HTTP '+res.status);
   return res.json();
@@ -41,6 +41,14 @@ export function createPrivateClient({identity,vaultId,fetcher=globalThis.fetch,c
   async connect(){
    if(!inflight)inflight=ensure().finally(()=>{inflight=null;});
    const s=await inflight;return {expiresAt:s.expiresAt};
+  },
+  async append(bytes){
+   if(!(bytes instanceof Uint8Array)||bytes.length<29||bytes.length>65536)throw Error('Invalid envelope');
+   await this.connect();return call('/private/updates','POST',bytes,session.token);
+  },
+  async pull(after=0){
+   if(!Number.isSafeInteger(after)||after<0)throw Error('Invalid cursor');
+   await this.connect();return call('/private/updates?after='+after,'GET',undefined,session.token);
   },
   async disconnect(){
    if(inflight)await inflight.catch(()=>{});
