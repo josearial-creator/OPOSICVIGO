@@ -4,6 +4,10 @@ compatibility_date = "2026-12-03"
 workers_dev = false
 preview_urls = false
 
+[vars]
+EXPERIMENTAL_ENABLED = "synthetic-only"
+EXPERIMENTAL_ORIGIN = "https://rumbo-sync-lab.pages.dev"
+
 [[durable_objects.bindings]]
 name = "EXPERIMENTAL_RELAY"
 class_name = "RumboExperimentalRelay"
