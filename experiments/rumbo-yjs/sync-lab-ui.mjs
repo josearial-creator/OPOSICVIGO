@@ -16,11 +16,11 @@ $('connect').onclick=()=>run(async()=>{
  if(location.origin!==origin)throw Error('Origen de laboratorio incorrecto');
  const token=$('token').value;$('token').value='';
  if(token.length<32)throw Error('Token experimental demasiado corto');
- const key=await deriveSyncKey({secret:'PUBLIC-SYNTHETIC-DEMO-NOT-A-SECRET',salt:new Uint8Array(32).fill(42)});
+ const key=await deriveSyncKey({secret:'PUBLIC-SYNTHETIC-DEMO-V2-NOT-A-SECRET',salt:new Uint8Array(32).fill(43)});
  const transport=createTransport({baseUrl,token,encrypted:true});
- const db=await openEncryptedStore(indexedDB,'rumbo-encrypted-synthetic-lab-v1');
+ const db=await openEncryptedStore(indexedDB,'rumbo-encrypted-synthetic-lab-v2');
  let outbox;
- try{outbox=await openOutbox(indexedDB,'rumbo-outbox-synthetic-lab-v1');session={key,db,outbox,coordinator:createCoordinator({db,outbox,key,transport,onError:e=>{lastError=explain(e);}}),deviceId:crypto.randomUUID()};await sync();}
+ try{outbox=await openOutbox(indexedDB,'rumbo-outbox-synthetic-lab-v2');session={key,db,outbox,coordinator:createCoordinator({db,outbox,key,transport,onError:e=>{lastError=explain(e);}}),deviceId:crypto.randomUUID()};await sync();}
  catch(e){db.close();outbox?.close();session=null;throw e;}
 });
 $('send').onclick=()=>run(async()=>{if(!session)return;const s=session,id=crypto.randomUUID();await enqueue(s.outbox,await sealRevision({recordId:id,revisionId:id,deviceId:s.deviceId,parents:[],value:{text:'Registro ficticio de laboratorio'},at:new Date().toISOString()},s.key));await sync();});
