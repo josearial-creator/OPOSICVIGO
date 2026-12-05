@@ -1,8 +1,9 @@
+import {openOutbox,enqueue,pending as queued,flushOutbox} from './revision-outbox.mjs';
 import {createBrowserKeyStore} from './browser-key-store.mjs';
 import {openBrowserIdentity} from './browser-device.mjs';
 import {createPrivateClient} from './private-client.mjs';
 import {generateRecoveryCode,transferKey,makeTestRecord,inspectTestPage,keyFingerprint} from './private-transfer.mjs';
-let key=null,deviceId,cursor=0,pending=null,keyStore,remembered=false;
+let key=null,deviceId,cursor=0,outbox=null,keyStore,remembered=false;
 const seen=new Map(),incompatible=new Set();
 let fingerprint='',peerConfirmed=false,nextAuto=0;
 const vaultId='2f00d20f3309469b805214137f9fead8';
@@ -21,7 +22,8 @@ function refresh(){
  $('confirm-peer').disabled=busy||!connected||!key||peerConfirmed;
  $('remember-key').disabled=busy||!connected||!key||!peerConfirmed||remembered||!keyStore;
  $('forget-key').disabled=busy||!keyStore||!remembered;
- $('send-test').disabled=busy||!connected||!key||!peerConfirmed;
+ $('send-test').disabled=busy||!key||!peerConfirmed||!outbox;
+ $('flush-test').disabled=busy||!connected||!key||!peerConfirmed||!outbox||!navigator.onLine;
  $('pull-test').disabled=busy||!connected||!key;
 }
 function explain(e){
@@ -45,6 +47,7 @@ async function run(action,operation='session'){
    if(e?.name==='OperationError')detail='No se pudo descifrar. Comprueba que ambos dispositivos usan el mismo código; puede existir un registro anterior cifrado con otro código.';
    else if(e?.name==='TypeError'||e?.name==='TimeoutError')detail='Error de red o tiempo de espera. Reintenta sin generar otro código.';
    else if(/^Private relay HTTP [0-9]{3}$/.test(m))detail=m;
+   else if(m==='Outbox full')detail='Cola local llena. Conecta y envía los registros pendientes antes de crear más.';
    else if(['Invalid page','Invalid row','Envelope digest mismatch','Invalid receipt','Unexpected record','Invalid recovery code'].includes(m))detail=m;
    $('test-status').textContent=operation+': '+detail;
   }
@@ -62,7 +65,7 @@ $('enroll').addEventListener('click',()=>run(async()=>{
 }));
 $('disconnect').addEventListener('click',()=>run(async()=>{
  if(remembered){await keyStore.remove();remembered=false;}
- await client.disconnect();connected=false;key=null;pending=null;cursor=0;seen.clear();incompatible.clear();fingerprint='';peerConfirmed=false;$('fingerprint').textContent='Sin huella';$('peer-fingerprint').value='';$('compatibility').textContent='Pendiente de comparar';$('incompatible').textContent='';$('recovery').value='';hideRecovery();$('test-status').textContent='Sin clave activa.';$('records').replaceChildren();$('key-storage').textContent='Clave retirada del navegador.';status('Sesión cerrada. La identidad del navegador se conserva.');
+ await client.disconnect();connected=false;key=null;if(outbox)outbox.close();outbox=null;$('queue-status').textContent='Cola cifrada conservada; activa la clave para consultarla.';cursor=0;seen.clear();incompatible.clear();fingerprint='';peerConfirmed=false;$('fingerprint').textContent='Sin huella';$('peer-fingerprint').value='';$('compatibility').textContent='Pendiente de comparar';$('incompatible').textContent='';$('recovery').value='';hideRecovery();$('test-status').textContent='Sin clave activa.';$('records').replaceChildren();$('key-storage').textContent='Clave retirada del navegador.';status('Sesión cerrada. La identidad del navegador se conserva.');
 }));
 
 function hideRecovery(){
@@ -89,7 +92,8 @@ $('generate-key').addEventListener('click',()=>{if($('recovery').value)return;$(
 $('unlock-key').addEventListener('click',()=>run(async()=>{
  const code=$('recovery').value.trim();
  const nextKey=await transferKey(code,vaultId);
- fingerprint=await keyFingerprint(code,vaultId);key=nextKey;
+ fingerprint=await keyFingerprint(code,vaultId);
+ await prepareOutbox();key=nextKey;
  $('fingerprint').textContent=fingerprint;peerConfirmed=false;
  $('compatibility').textContent='Compara la huella con el otro dispositivo antes de enviar.';
  $('recovery').value='';hideRecovery();
@@ -115,13 +119,31 @@ $('forget-key').addEventListener('click',()=>run(async()=>{
 function renderRecords(){
  $('records').replaceChildren(...Array.from(seen.values(),r=>{const li=document.createElement('li');li.textContent=r.seq+' · '+r.label;return li;}));
 }
+async function queueStatus(){
+ if(!outbox)return;
+ const count=(await queued(outbox)).length;
+ $('queue-status').textContent='Registros cifrados pendientes: '+count;
+}
+async function prepareOutbox(){
+ if(outbox)outbox.close();
+ outbox=await openOutbox(indexedDB,'rumbo-outbox-synthetic-private-v1-'+vaultId+'-'+deviceId+'-'+fingerprint);
+ await queueStatus();
+}
+async function sendPending(){
+ if(!outbox||!peerConfirmed||!connected||!navigator.onLine)return;
+ try{
+  const result=await flushOutbox(outbox,{send:entry=>client.append(entry.bytes)},{limit:10});
+  if(result.sent)$('test-status').textContent=result.sent+' envíos confirmados.';
+ }finally{await queueStatus();}
+}
 $('send-test').addEventListener('click',()=>run(async()=>{
- pending??=await makeTestRecord({key,deviceId});
- const response=await client.append(pending.bytes);
- if(response.id!==pending.id||!Number.isSafeInteger(response.seq)||response.seq<1)throw Error('Invalid receipt');
- pending=null;$('test-status').textContent='Registro cifrado confirmado: '+response.seq+'.';
- await receivePage();
-},'Enviar'));
+ const envelope=await makeTestRecord({key,deviceId});
+ await enqueue(outbox,envelope);
+ await queueStatus();
+ $('test-status').textContent='Registro guardado localmente y cifrado.';
+ if(connected&&navigator.onLine){await sendPending();await receivePage();}
+},'Guardar o enviar'));
+$('flush-test').addEventListener('click',()=>run(async()=>{await sendPending();await receivePage();},'Enviar pendientes'));
 async function receivePage(){
  const page=await client.pull(cursor);
  const {records,incompatible:bad}=await inspectTestPage({page,after:cursor,key});
@@ -136,10 +158,11 @@ $('pull-test').addEventListener('click',()=>run(receivePage,'Recibir'));
 function autoReceive(){
  if(!connected||!key||busy||!navigator.onLine||document.visibilityState!=='visible'||Date.now()<nextAuto)return;
  nextAuto=Date.now()+30000;
- void run(receivePage,'Recepción automática');
+ void run(async()=>{await sendPending();await receivePage();},'Sincronización automática');
 }
 setInterval(autoReceive,30000);
-window.addEventListener('online',autoReceive);
+window.addEventListener('online',()=>{refresh();autoReceive();});
+window.addEventListener('offline',refresh);
 document.addEventListener('visibilitychange',autoReceive);
 
 try{
@@ -150,7 +173,7 @@ try{
  try{
   const saved=await keyStore.load();
   if(saved){
-   key=saved.key;fingerprint=saved.fingerprint;peerConfirmed=saved.confirmed;remembered=true;
+   fingerprint=saved.fingerprint;await prepareOutbox();key=saved.key;peerConfirmed=saved.confirmed;remembered=true;
    $('fingerprint').textContent=fingerprint;$('peer-fingerprint').value=peerConfirmed?fingerprint:'';
    $('compatibility').textContent=peerConfirmed?'Coincidencia confirmada anteriormente.':'Pendiente de comparar';
    $('key-storage').textContent='Clave recuperada del navegador.';
