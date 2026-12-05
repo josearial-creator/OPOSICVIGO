@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {webcrypto as crypto} from 'node:crypto';
+import {IDBFactory} from 'fake-indexeddb';
+import {openReceivedArchive,archivePage,restoreArchive} from './private-received-archive.mjs';
+import {makeTestRecord} from './private-transfer.mjs';
+test('archive restores verified ciphertext after closing, retains incompatible rows and rejects tampering',async()=>{
+ const factory=new IDBFactory(),vault='ab'.repeat(16),device='cd'.repeat(32),fp='ef'.repeat(8);
+ const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+ const wrong=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+ const envelopes=await Promise.all([makeTestRecord({key:wrong,deviceId:device,crypto}),makeTestRecord({key,deviceId:device,crypto})]);
+ const page={updates:envelopes.map((r,i)=>({seq:i+1,id:r.id,envelope:Buffer.from(r.bytes).toString('base64')})),cursor:2,more:false};
+ let db=await openReceivedArchive(factory,vault,device,fp);
+ await archivePage(db,page,0,key,crypto);await archivePage(db,page,0,key,crypto);db.close();
+ db=await openReceivedArchive(factory,vault,device,fp);
+ const restored=await restoreArchive(db,key,crypto);
+ assert.equal(restored.cursor,2);assert.equal(restored.records.length,1);assert.deepEqual(restored.incompatible,[1]);
+ const other=await makeTestRecord({key,deviceId:device,crypto});
+ await assert.rejects(archivePage(db,{updates:[{seq:1,id:other.id,envelope:Buffer.from(other.bytes).toString('base64')}],cursor:1,more:false},0,key,crypto),/Archive sequence conflict/);
+ await assert.rejects(archivePage(db,{...page,updates:[{...page.updates[0],id:'0'.repeat(64)},page.updates[1]]},0,key,crypto),/Envelope digest mismatch/);
+ assert.equal((await restoreArchive(db,key,crypto)).records[0].id,envelopes[1].id);
+ db.close();
+});
