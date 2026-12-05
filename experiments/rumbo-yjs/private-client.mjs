@@ -31,6 +31,18 @@ export function createPrivateClient({identity,vaultId,fetcher=globalThis.fetch,c
   }
   return login();
  }
+ async function authenticated(path,method,data){
+  if(!inflight)inflight=ensure().finally(()=>{inflight=null;});
+  let s=await inflight;
+  try{return await call(path,method,data,s.token);}
+  catch(e){
+   if(e.message!=='Private relay HTTP 401')throw e;
+   if(session===s)session=null;
+   if(!inflight)inflight=ensure().finally(()=>{inflight=null;});
+   s=await inflight;
+   return call(path,method,data,s.token);
+  }
+ }
  return {
   // Admin secret is passed for explicit enrollment only, never persisted.
   async enroll(adminSecret){
@@ -44,11 +56,11 @@ export function createPrivateClient({identity,vaultId,fetcher=globalThis.fetch,c
   },
   async append(bytes){
    if(!(bytes instanceof Uint8Array)||bytes.length<29||bytes.length>65536)throw Error('Invalid envelope');
-   await this.connect();return call('/private/updates','POST',bytes,session.token);
+   return authenticated('/private/updates','POST',bytes);
   },
   async pull(after=0){
    if(!Number.isSafeInteger(after)||after<0)throw Error('Invalid cursor');
-   await this.connect();return call('/private/updates?after='+after,'GET',undefined,session.token);
+   return authenticated('/private/updates?after='+after,'GET',undefined);
   },
   async disconnect(){
    if(inflight)await inflight.catch(()=>{});
