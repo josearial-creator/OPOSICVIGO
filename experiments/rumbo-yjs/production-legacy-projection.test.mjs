@@ -16,7 +16,7 @@ test('stable identifiers across edits and distinct collections; preserve all rec
 test('all four organization collections preserve their own identifiers',async()=>{
  const p=await projectLegacyRecords(store({[org]:{version:1,projects:[{id:'a'}],reviews:[{date:'a'}],plans:[{week:'a'}],parks:[{id:'a'}]}}));
  assert.equal(new Set(p.records.map(r=>r.recordId)).size,4);
- assert.deepEqual(p.absent,[key]);
+ assert.ok(p.absent.includes(key));assert.equal(p.absent.length,7);
 });
 test('duplicate identifiers reject; oversized data is preserved and flagged',async()=>{
  await assert.rejects(projectLegacyRecords(store({[key]:{version:1,items:[{id:'a'},{id:'a'}],sessions:[]}})),/duplicate/);
@@ -25,7 +25,26 @@ test('duplicate identifiers reject; oversized data is preserved and flagged',asy
  assert.equal(p.records[0].value.record.text.length,65000);
 });
 test('absence is not deletion and source changes block projection',async()=>{
- const p=await projectLegacyRecords(store({}));assert.deepEqual(p.records,[]);assert.equal(p.absent.length,2);
+ const p=await projectLegacyRecords(store({}));assert.deepEqual(p.records,[]);assert.equal(p.absent.length,8);
  let reads=0;
  await assert.rejects(projectLegacyRecords({getItem:k=>k===key?JSON.stringify({version:1,items:[{id:'a',n:++reads}],sessions:[]}):null}),/source changed/);
+});
+
+test('evolution and diary preserve fields and distinct collection identities',async()=>{
+ const record={id:'a',payload:{nested:['fictional']}};
+ const p=await projectLegacyRecords(store({'rumbo-evolucion-v1':{version:1,real:[record],sessions:[],goals:[{id:'a',done:false}],draft:{text:'draft'}},'rumbo-historial-importado-v1':{version:1,entries:[record]}}));
+ assert.equal(p.records.length,3);assert.equal(new Set(p.records.map(r=>r.recordId)).size,3);
+ assert.deepEqual(p.records[0].value.record,record);assert.ok(p.unmapped.some(r=>r.field==='draft'));
+});
+test('daily maps, study observations, notes and favorites preserve values',async()=>{
+ const values={'rumbo-rutinas-hoy-v1':{version:1,days:{'2026-01-01':{routines:[],pauses:[]}}},'rumbo-mi-camino-v1':{version:1,days:{'2026-01-01':{plan:['fictional'],counts:{}}}},'rumbo-preparacion-v1':{units:[{unit:'a',level:1,extra:true}],totals:{0:20}},'rumbo-replica-v1':{notes:{a:'note'},favorites:['a'],records:[{id:'untouched'}]}};
+ const p=await projectLegacyRecords(store(values));
+ assert.equal(p.records.length,6);assert.equal(new Set(p.records.map(r=>r.recordId)).size,6);
+ assert.equal(p.records.find(r=>r.value.collection==='notes').value.record,'note');
+ assert.equal(p.records.find(r=>r.value.collection==='totals').value.record,20);
+ assert.ok(p.unmapped.some(r=>r.field==='records'));
+});
+test('duplicate imported variants and observations block rather than discard data',async()=>{
+ await assert.rejects(projectLegacyRecords(store({'rumbo-historial-importado-v1':{version:1,entries:[{id:'a',x:1},{id:'a',x:2}]}})),/duplicate/);
+ await assert.rejects(projectLegacyRecords(store({'rumbo-preparacion-v1':{units:[{unit:'a'},{unit:'a'}],totals:{}}})),/duplicate/);
 });
