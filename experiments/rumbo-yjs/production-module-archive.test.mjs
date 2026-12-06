@@ -17,7 +17,7 @@ test('all ten sources included; save event queues without replacing original',as
  const queued=[],statuses=[];
  const storage={getItem:k=>k===key?raw:null};
  const bridge=attachModuleArchive({win,storage,session:{queue:async r=>queued.push(r)},deviceId,legacySession:{available:()=>true},onStatus:s=>statuses.push(s)});
- win.dispatchEvent(new Event('rumbo:projects-updated'));await bridge.ready();
+ win.dispatchEvent(new Event('rumbo:organization-saved'));await bridge.ready();
  assert.equal(statuses.at(-1).state,'queued');
  assert.deepEqual(await recoverModuleArchive(queued,crypto),{key,raw});
  await bridge.close();
