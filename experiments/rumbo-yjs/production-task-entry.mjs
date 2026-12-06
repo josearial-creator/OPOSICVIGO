@@ -6,7 +6,7 @@ import {attachTaskBridge} from './production-task-bridge.mjs';
 // Candidate-only mounting. Network is deliberately forbidden until release gates pass.
 export function mountTaskCapture({win,doc,storage,indexedDB,legacySession,vaultId,onStatus=()=>{}}){
  if(!/^[a-f0-9]{32}$/.test(vaultId)||!legacySession?.subscribe)throw Error('Invalid local configuration');
- let generation=0,active=null,chain=Promise.resolve(),closed=false;
+ let generation=0,active=null,chain=Promise.resolve(),closed=false,refreshing=null;
  const report=s=>{try{onStatus(s);}catch{}};
  function transition(){
   const at=++generation;
@@ -16,14 +16,28 @@ export function mountTaskCapture({win,doc,storage,indexedDB,legacySession,vaultI
    const identity=await openBrowserIdentity(indexedDB,vaultId,win.crypto,'production');
    const session=await openProductionSession({indexedDB,identity,vaultId,baseUrl:'https://rumbo-private-sync.jose-arial.workers.dev',crypto:win.crypto,online:()=>false,fetcher:()=>{throw Error('Production network disabled');}});
    if(closed||at!==generation||!legacySession.available()){await session.close();return;}
-   const bridge=attachTaskBridge({win,storage,session,deviceId:identity.deviceId,legacySession,onStatus:report});
+   const bridge=attachTaskBridge({win,storage,session,deviceId:identity.deviceId,vaultId,legacySession,onStatus:report});
    active={bridge,session};await bridge.capture();
   }).catch(()=>report({state:'pending',reason:'setup-or-storage'}));
   return chain;
  }
+ // Reuse the active session and bridge on reconnect; never open a parallel session.
+ function refresh(){
+  if(closed||!active||!legacySession.available()||doc?.hidden||refreshing)return refreshing;
+  const current=active,at=generation;
+  refreshing=(async()=>{
+   await current.bridge.capture();
+   if(closed||active!==current||at!==generation||!legacySession.available())return;
+   const status=await current.session.tick();
+   if(!closed&&active===current&&at===generation&&legacySession.available()&&['synced','pending'].includes(status.state))await current.bridge.capture();
+  })().catch(()=>report({state:'pending',reason:'refresh'})).finally(()=>{refreshing=null;});
+  return refreshing;
+ }
+ const timer=win.setInterval?.(refresh,30000);
+ win.addEventListener('online',refresh);win.addEventListener('focus',refresh);doc?.addEventListener?.('visibilitychange',refresh);
  const unsubscribe=legacySession.subscribe(transition);
  void transition();
- return {ready:()=>chain,retry:()=>active?.bridge.capture()??transition(),async close(){closed=true;unsubscribe();await transition();}};
+ return {ready:()=>chain,retry:()=>active?.bridge.capture()??transition(),async close(){closed=true;unsubscribe();if(timer!==undefined)win.clearInterval?.(timer);win.removeEventListener('online',refresh);win.removeEventListener('focus',refresh);doc?.removeEventListener?.('visibilitychange',refresh);await transition();await refreshing;}};
 }
 // Local provisioning only. A configured vault cannot be silently replaced.
 export async function provisionTaskDevice({indexedDB,crypto,legacySession,vaultId,code,confirmation}){
