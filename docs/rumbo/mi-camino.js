@@ -32,7 +32,9 @@
  }
  function commit(next,text,resetPlan=false){
    if(locked||!next||!C.valid(next))return;
-   try{if(localStorage.getItem(KEY)!==raw)throw Error('Otra pestaña modificó Mi camino. Recarga antes de continuar.');const before=C.totals(state),beforeDay=C.points(day()),serialized=JSON.stringify(next);localStorage.setItem(KEY,serialized);raw=serialized;state=next;const after=C.totals(state);render(resetPlan);const earned=C.points(day())-beforeDay;const awards=after.badges.filter((b,i)=>b[2]>=b[3]&&before.badges[i][2]<b[3]).map(b=>b[1]);const level=C.levels.filter(l=>l[0]<=after.xp).at(-1);const oldLevel=C.levels.filter(l=>l[0]<=before.xp).at(-1);message(text+(earned?' +'+earned+' XP.':'')+(awards.length?' Insignia conseguida: '+awards.join(', ')+'.':'')+(level!==oldLevel?' Nuevo nivel: '+level[1]+'.':''));}
+   try{if(localStorage.getItem(KEY)!==raw)throw Error('Otra pestaña modificó Mi camino. Recarga antes de continuar.');const before=C.totals(state),beforeDay=C.points(day()),serialized=JSON.stringify(next);localStorage.setItem(KEY,serialized);raw=serialized;state=next;
+     window.dispatchEvent(new Event('rumbo:path-saved'));
+     const after=C.totals(state);render(resetPlan);const earned=C.points(day())-beforeDay;const awards=after.badges.filter((b,i)=>b[2]>=b[3]&&before.badges[i][2]<b[3]).map(b=>b[1]);const level=C.levels.filter(l=>l[0]<=after.xp).at(-1);const oldLevel=C.levels.filter(l=>l[0]<=before.xp).at(-1);message(text+(earned?' +'+earned+' XP.':'')+(awards.length?' Insignia conseguida: '+awards.join(', ')+'.':'')+(level!==oldLevel?' Nuevo nivel: '+level[1]+'.':''));}
    catch(e){message('No se guardó: '+e.message);}
  }
  function record(id){if(C.date()!==renderedDay){render(true);message('Ha cambiado el día. Registra el avance de hoy.');return;}commit(C.add(state,C.date(),id),'Avance registrado.');}
