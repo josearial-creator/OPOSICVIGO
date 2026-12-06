@@ -41,7 +41,15 @@ export async function openProductionSession({indexedDB,identity,vaultId,baseUrl,
      const decoded=await openRevision(entry.bytes,entry.id,saved.key,crypto,'production');
      if(same(decoded.revision))return entry.id;
     }
-    return enqueue(outbox,envelope,crypto);
+    try{return await enqueue(outbox,envelope,crypto);}
+    catch(error){
+     // Backpressure: free a bounded batch only through authenticated receipts.
+     // Offline/retry states must leave the original and the queue untouched.
+     if(error?.message!=='Outbox full')throw error;
+     const status=await coordinator.tick();
+     if(!['synced','pending'].includes(status.state)||!status.sent)throw error;
+     return enqueue(outbox,envelope,crypto);
+    }
    });
    queueChain=job;
    writes.add(job);job.then(()=>writes.delete(job),()=>writes.delete(job));
