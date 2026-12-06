@@ -1,5 +1,6 @@
 import {queueTaskCapture} from './production-task-capture.mjs';
 import {planTaskChanges,reconcileTasks,taskRecordId,planCompatibleTaskMerge} from './production-task-reconcile.mjs';
+import {planSessionReconciliation} from './production-session-reconcile.mjs';
 import {inspectRevisions} from './record-revisions.mjs';
 const key='rumbo-asistente-v1';
 const canonical=v=>JSON.stringify(v,(_k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
@@ -84,6 +85,18 @@ export async function syncTaskRecords({storage,assistant,session,deviceId,vaultI
  }
  return conflicts?{state:'pending',reason:'conflict',conflicts}:{state:'queued',queued:outgoing.length+merges.length};
 }
+export async function syncProductivityRecords({storage,assistant,session,deviceId,vaultId,available=()=>true,crypto=globalThis.crypto}){
+ const raw=storage.getItem(key),state=raw===null?assistant.getSnapshot():JSON.parse(raw);
+ const {revisions}=await session.readWithQueued();
+ const plan=await planSessionReconciliation({sessions:state.sessions,revisions,checkpoint:state.privateSessionSync,deviceId,vaultId,crypto});
+ if(!available()||storage.getItem(key)!==raw)return {state:'pending',reason:'local-change'};
+ for(const r of plan.outgoing){if(!available()||storage.getItem(key)!==raw)return {state:'pending',reason:'local-change'};await session.queue(r);}
+ if(!available()||storage.getItem(key)!==raw)return {state:'pending',reason:'local-change'};
+ if(!same(state.sessions,plan.sessions)||!same(state.privateSessionSync,plan.checkpoint)){
+  if(!assistant.applySyncedSessions(raw,plan.sessions,plan.checkpoint))return {state:'pending',reason:'local-change'};
+ }
+ return plan.conflicts.length?{state:'pending',reason:'session-conflict',conflicts:plan.conflicts.length}:{state:'queued',queued:plan.outgoing.length};
+}
 // Candidate attachment, with legacy archival fallback for clients without the real assistant API.
 export function attachTaskBridge({win,storage,session,deviceId,vaultId,legacySession,onStatus=()=>{}}){
  let chain=Promise.resolve(),closed=false;
@@ -97,7 +110,13 @@ export function attachTaskBridge({win,storage,session,deviceId,vaultId,legacySes
   chain=chain.catch(()=>{}).then(async()=>{
    if(!legacySession.available())return report({state:'pending',reason:'locked'});
    try{
-    if(integrated)return report(await syncTaskRecords({storage,assistant,session,deviceId,vaultId,available:()=>!closed&&legacySession.available(),crypto:win.crypto??globalThis.crypto}));
+    if(integrated){
+     const args={storage,assistant,session,deviceId,vaultId,available:()=>!closed&&legacySession.available(),crypto:win.crypto??globalThis.crypto};
+     const tasks=await syncTaskRecords(args);
+     if(!assistant.applySyncedSessions)return report(tasks);
+     const productivity=await syncProductivityRecords(args);
+     return report(tasks.state==='pending'?tasks:productivity.state==='pending'?productivity:{state:'queued',queued:tasks.queued+productivity.queued});
+    }
     return report(await queueTaskCapture({raw,deviceId,session}));
    }
    catch{return report({state:'pending',reason:'capture'});}
