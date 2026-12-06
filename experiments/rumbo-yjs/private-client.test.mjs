@@ -31,3 +31,25 @@ test('wrong vault challenge is rejected before signing',async()=>{
  const client=createPrivateClient({identity,vaultId,crypto,fetcher:async()=>{calls++;return Response.json(createDeviceChallenge({vaultId:'cd'.repeat(16),deviceId:identity.deviceId,crypto}));}});
  await assert.rejects(client.connect(),/Unexpected challenge/);assert.equal(calls,1);
 });
+
+test('production client rejects experimental vault and unapproved endpoints before any request',async()=>{
+ const identity=await createDeviceIdentity(crypto),vaultId='ab'.repeat(16);
+ let calls=0;
+ const baseUrl='https://rumbo-private-sync.jose-arial.workers.dev';
+ const options={identity,vaultId,crypto,mode:'production',baseUrl,fetcher:async()=>{calls++;throw Error('Unexpected request');}};
+ for(const changes of [{baseUrl:undefined},{baseUrl:'https://rumbo-private-sync-experiment.jose-arial.workers.dev'},{baseUrl:'https://example.invalid'},{vaultId:'2f00d20f3309469b805214137f9fead8'}])assert.throws(()=>createPrivateClient({...options,...changes}),/Invalid production configuration/);
+ assert.throws(()=>createPrivateClient({...options,mode:'synthetic'}),/Unexpected relay endpoint/);
+ assert.equal(calls,0);
+});
+test('production authentication uses only its explicit endpoint',async()=>{
+ const identity=await createDeviceIdentity(crypto),vaultId='ab'.repeat(16),baseUrl='https://rumbo-private-sync.jose-arial.workers.dev';
+ const paths=[];
+ const client=createPrivateClient({identity,vaultId,crypto,mode:'production',baseUrl,fetcher:async(url,init)=>{
+  assert.equal(new URL(url).origin,baseUrl);assert.equal(init.redirect,'error');
+  const path=new URL(url).pathname;paths.push(path);
+  if(path.endsWith('/challenge'))return Response.json(createDeviceChallenge({vaultId,deviceId:identity.deviceId,crypto}));
+  if(path.endsWith('/login'))return Response.json({token:'ef'.repeat(32),expiresAt:Date.now()+3600000});
+  throw Error('Unexpected path');
+ }});
+ await client.connect();assert.deepEqual(paths,['/private/challenge','/private/login']);
+});
