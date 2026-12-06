@@ -38,3 +38,15 @@ jobs:
         working-directory: tests
       - run: node experiments/rumbo-yjs/rehearsal-browser-check.mjs
       - run: node experiments/rumbo-yjs/task-binding-browser-check.mjs
+      - name: Record candidate provenance and checksums
+        run: |
+          printf '%s\n' "$GITHUB_SHA" > .pages-output/rumbo/release-commit.txt
+          (cd .pages-output && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+          (cd .pages-output && sha256sum -c SHA256SUMS >/dev/null)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rumbo-pages-candidate-${{ github.sha }}
+          path: .pages-output/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
