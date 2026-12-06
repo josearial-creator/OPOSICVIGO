@@ -111,6 +111,20 @@ $('#ev-end').onclick=()=>{flushTime();if(!d.exercises.length){notice('Guarda al 
 }
 function tickLabel(){const el=$('#ev-timer'),d=data.draft;if(el&&d)el.textContent=`${Math.floor(d.seconds/60)}:${String(Math.floor(d.seconds%60)).padStart(2,'0')} / ${d.target/60} min${d.seconds>=d.target?' · Objetivo de tiempo alcanzado; termina cuando quieras.':''}`;}
 window.RumboEvolutionStore=Object.freeze({
+ applySyncedEvolution(expectedRaw,next){
+  if(broken||storageError||expectedRaw===null||localStorage.getItem(KEY)!==expectedRaw||JSON.stringify(data)!==expectedRaw||!validCopy(next))return false;
+  const fields=['real','sessions','goals'];
+  for(const field of fields){
+   if(new Set(next[field].map(x=>x.id)).size!==next[field].length)return false;
+   const cp=next.privateEvolutionSync?.[field];
+   if(!cp||!/^[a-f0-9]{32}:[a-f0-9]{64}$/.test(cp.scope)||!Array.isArray(cp.heads)||cp.heads.length>15000||cp.heads.some(h=>!h||!new RegExp('^evolution-'+field+':[a-f0-9]{64}$').test(h.recordId)||!new RegExp('^ev-'+field+':[a-f0-9]{64}$').test(h.revisionId))||new Set(cp.heads.map(h=>h.recordId)).size!==cp.heads.length)return false;
+  }
+  const changed=fields.some(k=>JSON.stringify(next[k])!==JSON.stringify(data[k]));
+  if(changed&&(data.draft||root.contains(document.activeElement)||Array.from(root.querySelectorAll('textarea,input:not([type=checkbox])')).some(e=>e.value&&e.type!=='file')))return false;
+  const candidate={...data,...Object.fromEntries(fields.map(k=>[k,structuredClone(next[k])])),privateEvolutionSync:structuredClone(next.privateEvolutionSync)};
+  try{const raw=JSON.stringify(candidate);if(localStorage.getItem(KEY)!==expectedRaw)return false;localStorage.setItem(KEY,raw);data=candidate;}catch{return false;}
+  if(changed)render();return true;
+ },
  read(){if(broken||storageError)throw Error('Almacenamiento local no disponible');return JSON.parse(JSON.stringify(data));},
  merge(remote){
   if(broken||storageError||!validCopy(remote))throw Error('Copia incompatible o almacenamiento local no disponible');
