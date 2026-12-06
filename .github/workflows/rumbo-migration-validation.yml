@@ -15,4 +15,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test experiments/rumbo-yjs/migration-release-gate.test.mjs experiments/rumbo-yjs/private-relay.test.mjs
+      - run: node --test experiments/rumbo-yjs/migration-release-gate.test.mjs experiments/rumbo-yjs/private-relay.test.mjs experiments/rumbo-yjs/private-http.test.mjs experiments/rumbo-yjs/private-worker-core.test.mjs
