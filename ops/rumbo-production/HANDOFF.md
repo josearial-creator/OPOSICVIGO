@@ -15,3 +15,6 @@ Servidor servidor-casa, checkout ~/rumbo-produccion, copia histórica ~/rumbo-va
 
 ## Criterio de entrega
 Informar commit final, URLs reales, pruebas con resultado, recuentos/hash verificados sin datos personales, identificadores de despliegue, backups, rollback y cualquier bloqueo. No confundir compilación con publicación ni prueba ficticia con migración real. No solicitar confirmaciones intermedias innecesarias; solicitar acceso autorizado si imprescindible. No generar costes no autorizados.
+
+## Verificación Chat — 2026-12-06
+Commit bd1d44bff8c8cf50e377064ae9e55444b9f51e9c: ejecución push 47646455601 (n.º 62) completada con éxito; migration-evidence y recovery-build aprobados. Log npm: 225 pruebas, 225 aprobadas, 0 fallos, 0 omitidas. Compilación Worker, build Pages de ensayo y Chromium aprobados. No constituye integración de la interfaz real ni autorización de corte. Siguiente paso: inspeccionar y montar production-session.mjs en docs/rumbo con adaptadores reales y pruebas de regresión desde Chat. Mantener Worker privado desactivado y Vercel intacto hasta evidencia real. No se han ejecutado operaciones de servidor ni Cloudflare en esta intervención.
