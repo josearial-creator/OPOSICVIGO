@@ -56,3 +56,21 @@ test('local provisioning confirms recovery code and never replaces an existing k
  assert.deepEqual(new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv},(await store.load()).key,encrypted)),plain);
  available=false;await assert.rejects(provisionTaskDevice(args),/Private session required/);
 });
+
+test('mounted production candidate archives organization saves with confirmed local key',async()=>{
+ const indexedDB=new IDBFactory(),vaultId='ab'.repeat(16),win=new EventTarget();win.crypto=crypto;
+ const identity=await openBrowserIdentity(indexedDB,vaultId,crypto,'production');
+ const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+ await createBrowserKeyStore(indexedDB,vaultId,identity.deviceId,'production').save({key,fingerprint:'12'.repeat(8),confirmed:true});
+ let raw=JSON.stringify({version:1,projects:[{id:'p',name:'fictional'}],reviews:[],plans:[],parks:[]});
+ const storage={getItem:k=>k==='rumbo-organizacion-v1'?raw:null};
+ const mounted=mountTaskCapture({win,doc:{},storage,indexedDB,legacySession:{available:()=>true,subscribe:()=>()=>{}},vaultId});
+ const db=await openOutbox(indexedDB,'rumbo-outbox-production-v1-'+vaultId+'-'+identity.deviceId,'production');
+ try{
+  await mounted.ready();assert.equal((await pending(db)).length,1);
+  raw=JSON.stringify({...JSON.parse(raw),projects:[{id:'p',name:'edited'}]});
+  win.dispatchEvent(new Event('rumbo:projects-updated'));await mounted.retry();
+  assert.equal((await pending(db)).length,2);
+  await mounted.retry();assert.equal((await pending(db)).length,2);
+ }finally{await mounted.close();db.close();}
+});
