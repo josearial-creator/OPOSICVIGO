@@ -1,7 +1,7 @@
 import {envelopeId} from './revision-envelope.mjs';
 // Isolated synthetic outbox. Stores ciphertext, never plaintext or credentials.
-export function openOutbox(indexedDB,name='rumbo-outbox-synthetic-v1'){
- if(typeof name!=='string'||!name.startsWith('rumbo-outbox-synthetic-'))return Promise.reject(Error('Only isolated synthetic stores allowed'));
+export function openOutbox(indexedDB,name='rumbo-outbox-synthetic-v1',mode='synthetic'){
+ if(typeof name!=='string'||!(mode==='synthetic'?name.startsWith('rumbo-outbox-synthetic-'):mode==='production'&&/^rumbo-outbox-production-v1-[a-f0-9]{32}-[a-f0-9]{64}$/.test(name)))return Promise.reject(Error('Invalid isolated outbox namespace'));
  return new Promise((resolve,reject)=>{
   const req=indexedDB.open(name,2);
   req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('pending'))req.result.createObjectStore('pending',{keyPath:'id'});if(!req.result.objectStoreNames.contains('confirmed'))req.result.createObjectStore('confirmed',{keyPath:'id'});};
