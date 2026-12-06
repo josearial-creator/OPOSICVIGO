@@ -17,6 +17,7 @@ BASE = "https://rumbo-entrenador.jose-arial.workers.dev"
 ORIGIN = "https://rumbo-moderno-pruebas.pages.dev"
 ARCHIVES = ("history", "evolution", "modules", "favorites")
 COLLECTIONS = {"notes": "notes", "training": "records"}
+INTEGRATIONS = ("calendar", "anytype")
 LIMIT = 64 * 1024 * 1024
 ID = re.compile(r"[a-f0-9]{64}\Z")
 
@@ -36,7 +37,7 @@ def client(secret):
             return json.loads(raw)
     return get
 
-def collect(get):
+def collect(get, include_integrations=False):
     result = {}
     total = 0
     for route in ARCHIVES:
@@ -79,10 +80,32 @@ def collect(get):
         if any(not isinstance(i, str) or not i for i in ids) or len(set(ids)) != len(ids):
             raise ValueError("Identificadores inválidos: " + route)
         result[route] = rows
+    if include_integrations:
+        result.update(collect_integrations(get))
     return {"version": 1, "createdAt": datetime.datetime.now(datetime.timezone.utc).isoformat(), "collections": result}
 
+def collect_integrations(get):
+    calendar = get("/calendar/events")
+    tasks = get("/anytype/tasks")
+    events = calendar.get("events")
+    rows = tasks.get("tareas")
+    if not isinstance(events, list) or len(events) > 1000 or not isinstance(rows, list) or len(rows) > 2000 or tasks.get("total") != len(rows):
+        raise ValueError("Instantánea de integración inválida")
+    for entries in (events, rows):
+        if not all(isinstance(e, dict) and isinstance(e.get("id"), str) and e["id"] for e in entries):
+            raise ValueError("Identidad de integración inválida")
+        if len({e["id"] for e in entries}) != len(entries):
+            raise ValueError("Identidad de integración duplicada")
+    for snapshot, field, entries in ((calendar, "captured_at", events), (tasks, "sincronizado_en", rows)):
+        if field not in snapshot or (entries and snapshot[field] is None):
+            raise ValueError("Fecha de integración ausente")
+        if snapshot[field] is not None:
+            datetime.datetime.fromisoformat(snapshot[field].replace("Z", "+00:00"))
+    return {"calendar": [{"id": "primary", "snapshot": calendar}], "anytype": [{"id": "space", "snapshot": tasks}]}
+
 def manifest(collections):
-    if set(collections) != set(ARCHIVES) | set(COLLECTIONS):
+    base = set(ARCHIVES) | set(COLLECTIONS)
+    if set(collections) not in (base, base | set(INTEGRATIONS)):
         raise ValueError("Faltan colecciones en la copia")
     result = {}
     for route, rows in collections.items():
@@ -130,7 +153,7 @@ def main():
     secret = file.read_text(encoding="utf-8").rstrip("\r\n")
     if not secret:
         raise ValueError("Credencial vacía")
-    data = collect(client(secret))
+    data = collect(client(secret), include_integrations=os.environ.get("RUMBO_BACKUP_INTEGRATIONS") == "1")
     sid = store(data)
     print("Copia verificada:", sid, json.dumps({k:len(v) for k,v in data["collections"].items()}))
 
