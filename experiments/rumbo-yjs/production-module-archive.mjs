@@ -7,6 +7,7 @@ const canonical=v=>JSON.stringify(v,(_k,x)=>x&&typeof x==='object'&&!Array.isArr
 export const MODULE_EVENTS=Object.freeze({
  'rumbo:assistant-changed':['rumbo-asistente-v1'],
  'rumbo:projects-updated':['rumbo-organizacion-v1'],
+ 'rumbo:organization-saved':['rumbo-organizacion-v1'],
  'rumbo:evolution-changed':['rumbo-evolucion-v1'],
  'rumbo:historial-actualizado':['rumbo-historial-importado-v1'],
  'rumbo:routines-saved':['rumbo-rutinas-hoy-v1'],
