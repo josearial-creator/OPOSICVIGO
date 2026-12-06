@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {webcrypto as crypto} from 'node:crypto';
-import {planTaskChanges,reconcileTasks,taskRecordId} from './production-task-reconcile.mjs';
+import {planTaskChanges,reconcileTasks,taskRecordId,planCompatibleTaskMerge} from './production-task-reconcile.mjs';
 const a='a'.repeat(64),b='b'.repeat(64);
 const task={id:'one',text:'Fictitious task',done:false,nextStep:'',createdAt:'2026-01-01T00:00:00Z',extra:{keep:true}};
 const doc=items=>({version:1,items,priorityIds:items.map(t=>t.id),sessions:[{id:'session'}],timer:{keep:true},energy:'media',event:{title:'sample'}});
@@ -49,4 +49,25 @@ test('stable identifiers and deterministic retries, initial absence is not delet
  assert.deepEqual(await plan([],[],new Map()),[]);
  await assert.rejects(plan([task],[],new Map()),/baseline/);
  await assert.rejects(receive(doc([]),[{...root[0],value:{task:{...task,id:'other'}}}]),/identity/);
+});
+
+test('compatible task changes produce a deterministic merge retaining both parents',async()=>{
+ const root=await plan([], [task],new Map());
+ const initial=await receive(doc([task]),root);
+ const left=await plan([task],[{...task,text:'edited'}],initial.baseline,a);
+ const right=await plan([task],[{...task,nextStep:'next'}],initial.baseline,b);
+ const revisions=[...root,...left,...right],recordId=root[0].recordId;
+ const merge=await planCompatibleTaskMerge({recordId,revisions,deviceId:a,crypto});
+ assert.deepEqual(merge.value.task,{...task,text:'edited',nextStep:'next'});
+ assert.deepEqual(merge.parents,[left[0].revisionId,right[0].revisionId].sort());
+ assert.deepEqual(await planCompatibleTaskMerge({recordId,revisions:[...revisions].reverse(),deviceId:a,crypto}),merge);
+ const received=await receive(doc([task]),[...revisions,merge],initial.baseline);
+ assert.deepEqual(received.state.items,[merge.value.task]);
+});
+test('overlapping edits and deletion are never automatically selected',async()=>{
+ const root=await plan([], [task],new Map()),initial=await receive(doc([task]),root);
+ const left=await plan([task],[{...task,text:'left'}],initial.baseline,a);
+ const right=await plan([task],[{...task,text:'right'}],initial.baseline,b);
+ const deleted=await plan([task],[],initial.baseline,b);
+ for(const other of [right,deleted])assert.equal(await planCompatibleTaskMerge({recordId:root[0].recordId,revisions:[...root,...left,...other],deviceId:a,crypto}),null);
 });
