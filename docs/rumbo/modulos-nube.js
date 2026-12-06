@@ -132,7 +132,7 @@ buttons[0].onclick=()=>void run();buttons[1].onclick=()=>void run(true);buttons[
 session.subscribe(available=>{generation++;verified.clear();list.replaceChildren();if(available)void run();else status.textContent='Acceso cerrado.';});
 let pendingTimer=null;
 function schedule(){if(pendingTimer!==null)return;pendingTimer=setTimeout(()=>{pendingTimer=null;void run();},2500);}
-for(const event of ['rumbo:assistant-changed','rumbo:projects-updated','rumbo:preparation-saved','rumbo:study-updated','rumbo:observatory-saved','rumbo:private-draft-saved','rumbo:replica-saved'])window.addEventListener(event,schedule);
+for(const event of ['rumbo:assistant-changed','rumbo:projects-updated','rumbo:routines-saved','rumbo:path-saved','rumbo:preparation-saved','rumbo:study-updated','rumbo:observatory-saved','rumbo:private-draft-saved','rumbo:replica-saved'])window.addEventListener(event,schedule);
 window.addEventListener('online',()=>void run());
 window.addEventListener('focus',()=>void run());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void run();});
