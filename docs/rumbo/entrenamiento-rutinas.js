@@ -10,7 +10,8 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b)));
 const un64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const dateText=v=>new Date(v).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short'});
-let password='',items=[],busy=false,pending=null;
+let password='',items=[],busy=false,pending=null,verifiedEnvelopes=null,refreshEpoch=0;
+window.RumboTrainingArchive=Object.freeze({read:()=>password&&verifiedEnvelopes!==null?structuredClone(verifiedEnvelopes):null,matches:snapshot=>!!password&&verifiedEnvelopes!==null&&JSON.stringify(snapshot)===JSON.stringify(verifiedEnvelopes)});
 const style=document.createElement('style');
 style.textContent=`#ev-rutinas-abcd{margin:1.2rem 0;padding:1rem;border:1px solid #d9e1e7;border-radius:14px;background:#fff;color:#183045}
 #ev-rutinas-abcd .er-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:12px 0 20px}
@@ -73,10 +74,14 @@ function table(){
  document.getElementById('er-count').textContent=items.length+' registro(s) sincronizados';
 }
 async function refresh(){
- const data=await api();const decrypted=await Promise.allSettled(data.records.map(open));
+ const active=password,epoch=++refreshEpoch;verifiedEnvelopes=null;
+ const data=await api();if(!Array.isArray(data.records)||data.records.length>10000||new Set(data.records.map(r=>r.id)).size!==data.records.length)throw Error('Inventario remoto incompatible');
+ const decrypted=await Promise.allSettled(data.records.map(open));
+ if(!active||password!==active||epoch!==refreshEpoch)throw Error('Sesión cambiada');
  const bad=decrypted.filter(r=>r.status==='rejected').length;
  if(bad)throw Error(`Hay ${bad} registro(s) que no se pudieron descifrar. No se han borrado ni sobrescrito. Utiliza la contraseña original para evitar guardar datos con claves diferentes.`);
  items=decrypted.map(r=>r.value).filter(Boolean);
+ verifiedEnvelopes=structuredClone(data.records);window.dispatchEvent(new Event('rumbo:training-loaded'));
  table();
  status('Registros recuperados del almacenamiento privado.');
 }
@@ -116,13 +121,13 @@ function mount(){
    await refresh();el.querySelector('#er-pass').value='';
    el.querySelector('#er-login').hidden=true;el.querySelector('#er-private').hidden=false;
    if(share)window.RumboSession?.unlock(p);
-  }catch(e){password='';status('No se pudo conectar: '+e.message);}
+  }catch(e){password='';verifiedEnvelopes=null;refreshEpoch++;status('No se pudo conectar: '+e.message);}
   finally{busy=false;el.querySelector('#er-connect').disabled=false;}
  }
  function disconnectTraining(share){
   if(busy)return;
   const wasConnected=!!password;
-  password='';items=[];pending=null;el.querySelector('#er-form').reset();table();
+  password='';items=[];pending=null;verifiedEnvelopes=null;refreshEpoch++;el.querySelector('#er-form').reset();table();
   el.querySelector('#er-private').hidden=true;el.querySelector('#er-login').hidden=false;
   el.querySelector('#er-pass').value='';
   status('Acceso cerrado. Los campos y registros visibles se han ocultado.');
