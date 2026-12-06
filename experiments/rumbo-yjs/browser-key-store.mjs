@@ -3,12 +3,13 @@ function validate(value){
  if(!value||!/^[a-f0-9]{16}$/.test(value.fingerprint)||value.key?.type!=='secret'||value.key.extractable!==false||value.key.algorithm?.name!=='AES-GCM'||value.key.algorithm.length!==256||!value.key.usages.includes('encrypt')||!value.key.usages.includes('decrypt'))throw Error('Invalid stored transfer key');
  return {key:value.key,fingerprint:value.fingerprint,confirmed:value.confirmed===true};
 }
-export function createBrowserKeyStore(indexedDB,vaultId,deviceId){
+export function createBrowserKeyStore(indexedDB,vaultId,deviceId,mode='synthetic'){
+ if(!['synthetic','production'].includes(mode))throw Error('Invalid key store mode');
  if(!/^[a-f0-9]{32}$/.test(vaultId)||!/^[a-f0-9]{64}$/.test(deviceId))throw Error('Invalid identity');
  const id=vaultId+':'+deviceId;
  async function transaction(mode,action){
   const db=await new Promise((resolve,reject)=>{
-   const req=indexedDB.open('rumbo-private-synthetic-keys-v1',1);
+   const req=indexedDB.open('rumbo-private-'+mode+'-keys-v1',1);
    req.onupgradeneeded=()=>req.result.createObjectStore('keys');
    req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
    req.onblocked=()=>reject(Error('Key store blocked'));
