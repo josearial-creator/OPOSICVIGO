@@ -14,3 +14,13 @@ test('identity persists across opening and concurrent initialization',async()=>{
  assert.equal(await verifyDeviceChallenge({challenge,publicJwk:a.publicJwk,signature:await signDeviceChallenge({identity:c,challenge,crypto}),crypto}),true);
  assert.notEqual((await openBrowserIdentity(db,'cd'.repeat(16),crypto)).deviceId,a.deviceId);
 });
+
+test('production identity persists separately and refuses laboratory vault',async()=>{
+ const db=new IDBFactory(),vaultId='ab'.repeat(16);
+ const lab=await openBrowserIdentity(db,vaultId,crypto);
+ const prod=await openBrowserIdentity(db,vaultId,crypto,'production');
+ assert.notEqual(prod.deviceId,lab.deviceId);
+ assert.equal((await openBrowserIdentity(db,vaultId,crypto,'production')).deviceId,prod.deviceId);
+ assert.equal((await openBrowserIdentity(db,vaultId,crypto)).deviceId,lab.deviceId);
+ await assert.rejects(openBrowserIdentity(db,'2f00d20f3309469b805214137f9fead8',crypto,'production'),/Laboratory vault/);
+});
