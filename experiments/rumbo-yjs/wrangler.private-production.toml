@@ -9,6 +9,9 @@ preview_urls = false
 [vars]
 PRIVATE_ENABLED = "disabled"
 PRIVATE_RELEASE_APPROVED = "false"
+# Conservative initial ceilings; verify actual record volume before activation.
+PRIVATE_MAX_ROWS = "10000"
+PRIVATE_MAX_BYTES = "33554432"
 PRIVATE_ORIGIN = "https://rumbo-moderno-pruebas.pages.dev"
 
 [[durable_objects.bindings]]
