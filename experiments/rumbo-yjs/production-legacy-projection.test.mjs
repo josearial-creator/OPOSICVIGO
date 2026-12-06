@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {projectLegacyRecords} from './production-legacy-projection.mjs';
+import {projectLegacyRecords,reconstructLegacyRecords} from './production-legacy-projection.mjs';
 const store=values=>({getItem:k=>Object.hasOwn(values,k)?JSON.stringify(values[k]):null});
 const key='rumbo-asistente-v1',org='rumbo-organizacion-v1';
 test('stable identifiers across edits and distinct collections; preserve all record fields',async()=>{
@@ -47,4 +47,14 @@ test('daily maps, study observations, notes and favorites preserve values',async
 test('duplicate imported variants and observations block rather than discard data',async()=>{
  await assert.rejects(projectLegacyRecords(store({'rumbo-historial-importado-v1':{version:1,entries:[{id:'a',x:1},{id:'a',x:2}]}})),/duplicate/);
  await assert.rejects(projectLegacyRecords(store({'rumbo-preparacion-v1':{units:[{unit:'a'},{unit:'a'}],totals:{}}})),/duplicate/);
+});
+
+test('complete assistant reconstruction preserves metadata and collection order',async()=>{
+ const original={version:1,items:[{id:'z',text:'fictional',done:false,extra:{b:2,a:1}},{id:'a',text:'second',done:true}],priorityIds:['a','z'],sessions:[{id:'s2'},{id:'s1'}],timer:null,energy:'media',event:{title:'sample',at:''},extension:{enabled:true}};
+ const projection=await projectLegacyRecords(store({[key]:original}));
+ const restored=reconstructLegacyRecords(projection)[key];
+ assert.deepEqual(restored,original);
+ assert.deepEqual(Object.keys(restored),Object.keys(original));
+ assert.deepEqual(restored.items.map(x=>x.id),['z','a']);
+ assert.throws(()=>reconstructLegacyRecords({...projection,records:projection.records.slice(1)}),/Missing/);
 });
