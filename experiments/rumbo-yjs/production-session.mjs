@@ -49,6 +49,17 @@ export async function openProductionSession({indexedDB,identity,vaultId,baseUrl,
   },
   tick(){assertOpen();return coordinator.tick();},
   async read(){assertOpen();return store.read();},
+  async readWithQueued(){
+   assertOpen();await queueChain;
+   const local=await store.read(),all=new Map(local.revisions.map(r=>[r.revisionId,r]));
+   for(const entry of [...await pending(outbox),...await confirmed(outbox)]){
+    const {revision}=await openRevision(entry.bytes,entry.id,saved.key,crypto,'production');
+    const previous=all.get(revision.revisionId);
+    if(previous&&JSON.stringify(previous)!==JSON.stringify(revision))throw Error('Revision identifier collision');
+    all.set(revision.revisionId,revision);
+   }
+   return {cursor:local.cursor,revisions:[...all.values()]};
+  },
   close(){
    if(closePromise)return closePromise;
    closing=true;coordinator.stop();
