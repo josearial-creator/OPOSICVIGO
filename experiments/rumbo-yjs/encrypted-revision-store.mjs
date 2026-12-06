@@ -1,8 +1,8 @@
 import {stagePage} from './sync-revisions.mjs';
 // Encrypted revision snapshots with optimistic concurrency. No production UI or network binding.
 const enc=new TextEncoder(),dec=new TextDecoder('utf-8',{fatal:true});
-export async function openEncryptedRevisionStore({indexedDB,key,name,crypto=globalThis.crypto}){
- if(typeof name!=='string'||!/^rumbo-encrypted-revisions-v1-[a-f0-9]{32}-[a-f0-9]{64}$/.test(name))throw Error('Invalid isolated store name');
+export async function openEncryptedRevisionStore({indexedDB,key,name,crypto=globalThis.crypto,mode='synthetic'}){
+ if(typeof name!=='string'||!(mode==='synthetic'?/^rumbo-encrypted-revisions-v1-[a-f0-9]{32}-[a-f0-9]{64}$/.test(name):mode==='production'&&/^rumbo-encrypted-revisions-production-v1-[a-f0-9]{32}-[a-f0-9]{64}$/.test(name)))throw Error('Invalid isolated store name');
  if(key?.type!=='secret'||key.extractable!==false||key.algorithm?.name!=='AES-GCM'||key.algorithm.length!==256||!key.usages.includes('encrypt')||!key.usages.includes('decrypt'))throw Error('Invalid encryption key');
  const db=await new Promise((resolve,reject)=>{
   const req=indexedDB.open(name,1);
