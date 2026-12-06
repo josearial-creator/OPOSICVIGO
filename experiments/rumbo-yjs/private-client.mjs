@@ -1,7 +1,12 @@
 import {signDeviceChallenge} from './device-identity.mjs';
 const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');
-const base='https://rumbo-private-sync-experiment.jose-arial.workers.dev';
-export function createPrivateClient({identity,vaultId,fetcher=globalThis.fetch,crypto=globalThis.crypto,clock=()=>Date.now()}){
+const experimentalBase='https://rumbo-private-sync-experiment.jose-arial.workers.dev';
+const productionBase='https://rumbo-private-sync.jose-arial.workers.dev';
+export function createPrivateClient({identity,vaultId,fetcher=globalThis.fetch,crypto=globalThis.crypto,clock=()=>Date.now(),mode='synthetic',baseUrl}){
+ if(!['synthetic','production'].includes(mode))throw Error('Invalid connection mode');
+ const base=mode==='production'?productionBase:experimentalBase;
+ if(mode==='production'&&(baseUrl!==productionBase||vaultId==='2f00d20f3309469b805214137f9fead8'))throw Error('Invalid production configuration');
+ if(baseUrl!==undefined&&baseUrl!==base)throw Error('Unexpected relay endpoint');
  if(typeof vaultId!=='string'||!/^[a-f0-9]{32}$/.test(vaultId))throw Error('Invalid vault');
  let session=null,inflight=null;
  async function call(path,method='POST',data,token){
