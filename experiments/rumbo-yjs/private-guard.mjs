@@ -5,9 +5,9 @@ const routes=new Map([
  ['/private/admin/enrollment-challenge',['POST']],['/private/admin/enroll',['POST']],['/private/admin/devices',['GET']],['/private/admin/revoke',['POST']],
  ['/private/challenge',['POST']],['/private/login',['POST']],['/private/renew',['POST']],['/private/logout',['POST']],['/private/updates',['GET','POST']]
 ]);
-export function createPrivateGuard({storage,handler,allowedOrigin,enabled=false,clock=()=>Date.now(),windowMs=60000,maxRequests=120,maxAuthRequests=20}){
+export function createPrivateGuard({storage,handler,allowedOrigin,enabled=false,production=false,clock=()=>Date.now(),windowMs=60000,maxRequests=120,maxAuthRequests=20}){
  let origin;try{origin=new URL(allowedOrigin);}catch{}
- const configured=origin?.protocol==='https:'&&origin.origin===allowedOrigin&&allowedOrigin!=='https://rumbo-moderno-pruebas.pages.dev'&&!allowedOrigin.endsWith('.vercel.app');
+ const configured=origin?.protocol==='https:'&&origin.origin===allowedOrigin&&(production?allowedOrigin==='https://rumbo-moderno-pruebas.pages.dev':allowedOrigin!=='https://rumbo-moderno-pruebas.pages.dev'&&!allowedOrigin.endsWith('.vercel.app'));
  if(!Number.isSafeInteger(windowMs)||windowMs<1000||windowMs>300000||!Number.isSafeInteger(maxRequests)||maxRequests<1||maxRequests>1000||!Number.isSafeInteger(maxAuthRequests)||maxAuthRequests<1||maxAuthRequests>maxRequests)throw Error('Invalid rate policy');
  const cors={'Access-Control-Allow-Origin':allowedOrigin,'Vary':'Origin','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
  const withCors=res=>{const h=new Headers(res.headers);for(const [k,v] of Object.entries(cors))h.set(k,v);return new Response(res.body,{status:res.status,headers:h});};
