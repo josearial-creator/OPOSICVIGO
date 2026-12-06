@@ -37,3 +37,4 @@ jobs:
       - run: npx playwright install --with-deps chromium
         working-directory: tests
       - run: node experiments/rumbo-yjs/rehearsal-browser-check.mjs
+      - run: node experiments/rumbo-yjs/task-binding-browser-check.mjs
