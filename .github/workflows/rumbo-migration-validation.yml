@@ -18,3 +18,19 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: experiments/rumbo-yjs
       - run: node --test experiments/rumbo-yjs/migration-release-gate.test.mjs experiments/rumbo-yjs/private-relay.test.mjs experiments/rumbo-yjs/private-http.test.mjs experiments/rumbo-yjs/private-worker-core.test.mjs experiments/rumbo-yjs/encrypted-revision-store.test.mjs experiments/rumbo-yjs/encrypted-private-transport.test.mjs experiments/rumbo-yjs/private-coordinator.test.mjs experiments/rumbo-yjs/legacy-save-bridge.test.mjs experiments/rumbo-yjs/verify-local-migration.test.mjs
+  recovery-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: mkdir -p .pages-output && cp -a docs/. .pages-output/
+      - run: sh scripts/build-pages-rehearsal.sh
+      - run: cp .pages-output/rumbo/rehearsal.bundle.mjs experiments/rumbo-yjs/rehearsal.bundle.mjs
+      - run: npm ci --no-audit --no-fund
+        working-directory: tests
+      - run: npx playwright install --with-deps chromium
+        working-directory: tests
+      - run: node experiments/rumbo-yjs/rehearsal-browser-check.mjs
