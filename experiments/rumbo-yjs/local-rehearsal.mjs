@@ -2,6 +2,7 @@ import {openRuntime} from './runtime.mjs';
 import {newKeyMetadata} from './keys.mjs';
 import {legacyArchive,LEGACY_KEYS} from './legacy-archive.mjs';
 import {prepareMigration} from './migrate-local.mjs';
+import {verifyLocalMigration} from './verify-local-migration.mjs';
 import * as Y from 'yjs';
 import {makeRecoveryPackage,verifyRecoveryPackage} from './recovery-package.mjs';
 // Explicit local-only rehearsal. The source is frozen, never changed or transmitted.
@@ -25,7 +26,10 @@ export async function rehearseMigration({storage,passphrase,win=window,name='rum
   const recoveryPackage=await makeRecoveryPackage({metadata,passphrase,records:[...captured].filter(([,v])=>v!==null)});
   const verified=await verifyRecoveryPackage(recoveryPackage,passphrase);
   for(const row of inventory)if(verified.records.get(row.key)!==captured.get(row.key))throw Error('Portable recovery verification failed');
+  const restored={getItem:k=>verified.records.get(k)??null};
+  const integrity=await verifyLocalMigration({source,target:restored});
+  if(!integrity.complete)throw Error('Complete portable recovery comparison failed');
   const current=LEGACY_KEYS.every(k=>storage.getItem(k)===captured.get(k));
-  return {version:1,name,metadata,inventory,report:prepared.report,archivedFields:prepared.archivedFields,remoteUnchecked:prepared.remoteUnchecked,sourceUnchanged:current,verifiedReopen:true,recoveryPackage,readyForCutover:false};
+  return {version:1,name,metadata,inventory,report:prepared.report,archivedFields:prepared.archivedFields,remoteUnchecked:prepared.remoteUnchecked,sourceUnchanged:current,integrity,verifiedReopen:true,recoveryPackage,readyForCutover:false};
  }finally{if(runtime)await runtime.close();}
 }
