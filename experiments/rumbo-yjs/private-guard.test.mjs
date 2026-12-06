@@ -26,3 +26,14 @@ test('transactional limits persist across recreation and reset next window',asyn
  assert.equal(results.filter(r=>r.status===429).length,1);assert.equal(calls,3);
  now=1000;assert.equal((await open()(req('/private/login','POST'))).status,200);
 });
+
+test('production guard requires explicit mode and exact Rumbo origin',async()=>{
+ const productionOrigin='https://rumbo-moderno-pruebas.pages.dev';
+ const options={storage:storage(),allowedOrigin:productionOrigin,enabled:true,handler:async()=>Response.json({ok:true})};
+ const request=req('/private/updates','GET',{Origin:productionOrigin});
+ assert.equal((await createPrivateGuard(options)(request)).status,503);
+ const g=createPrivateGuard({...options,production:true});
+ assert.equal((await g(request)).status,200);
+ assert.equal((await g(req())).status,403);
+ assert.equal((await createPrivateGuard({...options,production:true,allowedOrigin:origin})(req())).status,503);
+});
