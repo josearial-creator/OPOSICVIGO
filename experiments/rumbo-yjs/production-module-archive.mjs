@@ -23,7 +23,7 @@ export const ASSISTANT_METADATA_KEY='rumbo-assistant-metadata-v1';
 export function assistantMetadata(raw){
  const value=JSON.parse(raw);
  if(!value||value.version!==1||!Array.isArray(value.items)||!Array.isArray(value.sessions))throw Error('Invalid assistant state');
- const {items,privateTaskSync,...metadata}=value;
+ const {items,privateTaskSync,privateSessionSync,...metadata}=value;
  return JSON.stringify(metadata);
 }
 export const MODULE_KEYS=Object.freeze([...new Set(Object.values(MODULE_EVENTS).flat())]);
