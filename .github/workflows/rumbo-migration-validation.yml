@@ -29,6 +29,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Check modified production UI syntax
+        run: node --check docs/rumbo/organizacion.js && node --check docs/rumbo/asistente.js
       - run: mkdir -p .pages-output && cp -a docs/. .pages-output/
       - run: sh scripts/build-pages-rehearsal.sh
       - run: cp .pages-output/rumbo/rehearsal.bundle.mjs experiments/rumbo-yjs/rehearsal.bundle.mjs
