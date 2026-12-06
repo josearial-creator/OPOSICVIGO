@@ -18,13 +18,26 @@ export const MODULE_EVENTS=Object.freeze({
  'rumbo:observatory-saved':['rumbo-observatorio-encrypted-v1'],
  'rumbo:private-draft-saved':['rumbo-mi-espacio-draft-v1']
 });
+// Preserve assistant non-task data separately from record-level task revisions.
+export const ASSISTANT_METADATA_KEY='rumbo-assistant-metadata-v1';
+export function assistantMetadata(raw){
+ const value=JSON.parse(raw);
+ if(!value||value.version!==1||!Array.isArray(value.items)||!Array.isArray(value.sessions))throw Error('Invalid assistant state');
+ const {items,privateTaskSync,...metadata}=value;
+ return JSON.stringify(metadata);
+}
 export const MODULE_KEYS=Object.freeze([...new Set(Object.values(MODULE_EVENTS).flat())]);
 // Immutable content-addressed preservation, not a mutable remote authority.
 // Exact raw source is retained in bounded fragments, including layout/order and unknown fields.
 export async function planModuleArchive({key,raw,deviceId,crypto=globalThis.crypto}){
- if(!MODULE_KEYS.includes(key)||typeof raw!=='string'||!/^[a-f0-9]{64}$/.test(deviceId))throw Error('Invalid archive input');
+ if(!(MODULE_KEYS.includes(key)||key===ASSISTANT_METADATA_KEY)||typeof raw!=='string'||!/^[a-f0-9]{64}$/.test(deviceId))throw Error('Invalid archive input');
  if(enc.encode(raw).length>6*1024*1024)throw Error('Source exceeds archive limit');
- if(key==='rumbo-observatorio-encrypted-v1'||key==='rumbo-mi-espacio-draft-v1'){
+ if(key===ASSISTANT_METADATA_KEY){
+  const value=JSON.parse(raw);
+  if(!value||value.version!==1||!Array.isArray(value.sessions)||Object.hasOwn(value,'items')||Object.hasOwn(value,'privateTaskSync'))throw Error('Invalid assistant metadata');
+  const ids=new Set();
+  for(const row of value.sessions){if(!row||typeof row.id!=='string'||!row.id||ids.has(row.id))throw Error('Invalid session identity');ids.add(row.id);}
+ }else if(key==='rumbo-observatorio-encrypted-v1'||key==='rumbo-mi-espacio-draft-v1'){
   const [a]=await capturePrivateBlobs({getItem:k=>k===key?raw:null},crypto);
   if(await restorePrivateBlob(a,crypto)!==raw)throw Error('Private archive verification failed');
  }else{
@@ -50,7 +63,7 @@ export async function planModuleArchive({key,raw,deviceId,crypto=globalThis.cryp
 export async function recoverModuleArchive(revisions,crypto=globalThis.crypto){
  if(!Array.isArray(revisions)||!revisions.length)throw Error('Missing archive');
  const first=revisions[0].value;
- if(!first||!MODULE_KEYS.includes(first.key)||!Number.isSafeInteger(first.bytes)||first.bytes<1||first.bytes>6*1024*1024||first.total!==Math.ceil(first.bytes/36000))throw Error('Invalid archive metadata');
+ if(!first||!(MODULE_KEYS.includes(first.key)||first.key===ASSISTANT_METADATA_KEY)||!Number.isSafeInteger(first.bytes)||first.bytes<1||first.bytes>6*1024*1024||first.total!==Math.ceil(first.bytes/36000))throw Error('Invalid archive metadata');
  const archiveId=await hash(JSON.stringify([first.key,first.digest]),crypto);
  if(archiveId!==first.archiveId)throw Error('Invalid archive identity');
  const parts=new Map();
@@ -72,19 +85,21 @@ export async function recoverModuleArchive(revisions,crypto=globalThis.crypto){
  if(await hash(raw,crypto)!==first.digest)throw Error('Archive digest mismatch');
  return {key:first.key,raw};
 }
-export function attachModuleArchive({win,storage,session,deviceId,legacySession,exclude=[],onStatus=()=>{}}){
+export function attachModuleArchive({win,storage,session,deviceId,legacySession,exclude=[],captureAssistantMetadata=false,onStatus=()=>{}}){
  let chain=Promise.resolve(),closed=false;
  const report=s=>{try{onStatus(s);}catch{}return s;};
  function capture(keys=MODULE_KEYS){
-  const frozen=keys.filter(k=>!exclude.includes(k)).map(k=>[k,storage.getItem(k)]);
+  const frozen=keys.filter(k=>!exclude.includes(k)||captureAssistantMetadata&&k==='rumbo-asistente-v1').map(k=>[k,storage.getItem(k)]);
   chain=chain.catch(()=>{}).then(async()=>{
    if(closed||!legacySession.available())return report({state:'pending',reason:'locked'});
    let queued=0,blocked=0;
    for(const [key,raw] of frozen){
     if(raw===null)continue;
     try{
-     const plan=await planModuleArchive({key,raw,deviceId,crypto:win.crypto??globalThis.crypto});
-     if(await recoverModuleArchive(plan.revisions,win.crypto??globalThis.crypto).then(x=>x.raw)!==raw)throw Error('Archive mismatch');
+     const metadata=captureAssistantMetadata&&key==='rumbo-asistente-v1';
+     const archiveRaw=metadata?assistantMetadata(raw):raw;
+     const plan=await planModuleArchive({key:metadata?ASSISTANT_METADATA_KEY:key,raw:archiveRaw,deviceId,crypto:win.crypto??globalThis.crypto});
+     if(await recoverModuleArchive(plan.revisions,win.crypto??globalThis.crypto).then(x=>x.raw)!==archiveRaw)throw Error('Archive mismatch');
      if(storage.getItem(key)!==raw){blocked++;continue;}
      for(const revision of plan.revisions){
       if(closed||!legacySession.available())throw Error('Session closed');
