@@ -15,6 +15,6 @@ assert s.count(needle)==1
 p.write_text(s.replace(needle,needle+'\n        <script defer src="rehearsal-loader.js"></script>'))
 p=Path('.pages-output/rumbo/sw.js')
 s=p.read_text()
-assert "rumbo-shell-v66" in s and "'./migration-preview.js'" in s
-p.write_text(s.replace("rumbo-shell-v66","rumbo-shell-v74").replace("'./migration-preview.js'","'./migration-preview.js','./rehearsal-loader.js','./rehearsal.bundle.mjs','./remote-inventory.mjs','./remote-inventory-ui.mjs','./reconcile-records.mjs'"))
+assert "rumbo-shell-v75" in s and "'./migration-preview.js'" in s
+p.write_text(s.replace("rumbo-shell-v75","rumbo-shell-v76").replace("'./migration-preview.js'","'./migration-preview.js','./rehearsal-loader.js','./rehearsal.bundle.mjs','./remote-inventory.mjs','./remote-inventory-ui.mjs','./reconcile-records.mjs'"))
 PY
