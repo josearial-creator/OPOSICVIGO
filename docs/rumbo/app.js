@@ -41,12 +41,13 @@ function distinct(data) {
   }
   return [...seen.values()];
 }
-let savedSnapshot = null, storageUnreadable = false;
+let savedSnapshot = null, storageUnreadable = false, privateReplicaSync;
+function replicaSnapshot(){return {...JSON.parse(savedSnapshot||'{}'),records:state.records,favorites:[...state.favorites],notes:state.notes,previousKeys:[...state.previousKeys],lastSuccess:state.lastSuccess,...(privateReplicaSync?{privateReplicaSync}:{})};}
 function save() {
   try {
     // Another tab may have saved newer notes. Never replace its snapshot with stale memory.
     if (storageUnreadable || localStorage.getItem(STORE) !== savedSnapshot) throw Error('Conflicto de almacenamiento');
-    const next = JSON.stringify({ records: state.records, favorites: [...state.favorites], notes: state.notes, previousKeys: [...state.previousKeys], lastSuccess: state.lastSuccess });
+    const next = JSON.stringify(replicaSnapshot());
     localStorage.setItem(STORE, next); savedSnapshot = next; window.dispatchEvent(new Event('rumbo:replica-saved')); return true;
   } catch (_) { return false; }
 }
@@ -74,7 +75,7 @@ function loadSaved() {
         notes[key] = notes[old]; delete notes[old];
       }
     }
-    state.records = records; state.notes = notes; state.favorites = favorites;
+    state.records = records; state.notes = notes; state.favorites = favorites; privateReplicaSync=data.privateReplicaSync;
     state.previousKeys = new Set(data.previousKeys || []); state.lastSuccess = data.lastSuccess || null;
   } catch (_) {
     storageUnreadable = true;
@@ -361,6 +362,24 @@ function setup(){
   window.addEventListener('hashchange',applyHash);applyHash();loadRemote();setInterval(loadRemote,30*60*1000);
 }
 // Interfaz restringida para que la sincronización cifrada no altere notas ni convocatorias.
+window.RumboReplicaSync=Object.freeze({read:()=>structuredClone(replicaSnapshot()),apply(expected,next){
+ if(storageUnreadable||savedSnapshot!==expected||localStorage.getItem(STORE)!==expected)return false;
+ const current=replicaSnapshot();
+ if(expected!==null){
+  const before=JSON.parse(expected);
+  if(JSON.stringify(before.notes||{})!==JSON.stringify(current.notes)||JSON.stringify(before.favorites||[])!==JSON.stringify(current.favorites))return false;
+ }
+ if(!Array.isArray(next.favorites)||next.favorites.length>2500||next.favorites.some(x=>typeof x!=='string'||!x.length||x.length>1400)||new Set(next.favorites).size!==next.favorites.length||!next.notes||typeof next.notes!=='object'||Array.isArray(next.notes)||Object.entries(next.notes).some(([k,v])=>!k||k.length>1400||typeof v!=='string'||v.length>20000))return false;
+ for(const field of ['notes','favorites']){
+  const cp=next.privateReplicaSync?.[field];
+  if(!cp||!/^[a-f0-9]{32}:[a-f0-9]{64}$/.test(cp.scope)||!Array.isArray(cp.heads)||cp.heads.length>15000||cp.heads.some(h=>!h||!new RegExp('^replica-'+field+':[a-f0-9]{64}$').test(h.recordId)||!new RegExp('^replica-rev-'+field+':[a-f0-9]{64}$').test(h.revisionId))||new Set(cp.heads.map(h=>h.recordId)).size!==cp.heads.length)return false;
+ }
+ const changed=JSON.stringify(next.notes)!==JSON.stringify(current.notes)||JSON.stringify(next.favorites)!==JSON.stringify(current.favorites);
+ if(changed&&(document.activeElement?.matches('textarea,input,select')||document.querySelector('dialog[open]')))return false;
+ const candidate={...current,notes:structuredClone(next.notes),favorites:[...next.favorites],privateReplicaSync:structuredClone(next.privateReplicaSync)};
+ try{const serialized=JSON.stringify(candidate);if(localStorage.getItem(STORE)!==expected)return false;localStorage.setItem(STORE,serialized);savedSnapshot=serialized;state.notes=candidate.notes;state.favorites=new Set(candidate.favorites);privateReplicaSync=candidate.privateReplicaSync;}catch{return false;}
+ if(changed){render();window.dispatchEvent(new Event('rumbo:study-updated'));}return true;
+}});
 window.RumboFavoritesLink=Object.freeze({
   get:()=>[...state.favorites],
   apply(keys){
