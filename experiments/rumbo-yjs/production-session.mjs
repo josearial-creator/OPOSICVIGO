@@ -1,10 +1,10 @@
 import {createPrivateClient} from './private-client.mjs';
 import {createBrowserKeyStore} from './browser-key-store.mjs';
-import {openOutbox,enqueue} from './revision-outbox.mjs';
+import {openOutbox,enqueue,pending,confirmed} from './revision-outbox.mjs';
 import {openEncryptedRevisionStore} from './encrypted-revision-store.mjs';
 import {createEncryptedPrivateTransport} from './encrypted-private-transport.mjs';
 import {createPrivateCoordinator} from './private-coordinator.mjs';
-import {sealRevision} from './revision-envelope.mjs';
+import {sealRevision,openRevision} from './revision-envelope.mjs';
 
 // Explicit opt-in; no automatic enrollment, legacy writes, or network activity on open.
 export async function openProductionSession({indexedDB,identity,vaultId,baseUrl,fetcher,crypto=globalThis.crypto,online,clock=()=>Date.now(),notify,onError}){
@@ -23,16 +23,27 @@ export async function openProductionSession({indexedDB,identity,vaultId,baseUrl,
  const coordinator=createPrivateCoordinator({outbox,transport,store,online,clock,notify,onError});
  let closing=false,closed=false,closePromise;
  const writes=new Set();
+ let queueChain=Promise.resolve();
  const assertOpen=()=>{if(closing||closed)throw Error('Production session closed');};
  return {
   queue(revision){
    assertOpen();
-   const job=(async()=>{
+   const job=queueChain.catch(()=>{}).then(async()=>{
     if(revision.deviceId!==deviceId)throw Error('Unexpected revision device');
     const envelope=await sealRevision(revision,saved.key,crypto,'production');
     if(envelope.bytes.length>65536)throw Error('Revision exceeds relay limit; preserve original');
+    // Compare canonical authenticated revisions, not randomized ciphertext.
+    const target=(await openRevision(envelope.bytes,envelope.id,saved.key,crypto,'production')).revision;
+    const same=r=>{if(r.recordId!==target.recordId||r.revisionId!==target.revisionId)return false;if(JSON.stringify(r)!==JSON.stringify(target))throw Error('Revision identifier collision');return true;};
+    const local=await store.read();
+    if(local.revisions.some(same))return target.revisionId;
+    for(const entry of [...await pending(outbox),...await confirmed(outbox)]){
+     const decoded=await openRevision(entry.bytes,entry.id,saved.key,crypto,'production');
+     if(same(decoded.revision))return entry.id;
+    }
     return enqueue(outbox,envelope,crypto);
-   })();
+   });
+   queueChain=job;
    writes.add(job);job.then(()=>writes.delete(job),()=>writes.delete(job));
    return job;
   },
