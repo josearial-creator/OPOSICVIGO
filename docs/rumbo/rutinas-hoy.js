@@ -48,7 +48,9 @@ function writeDay(transform){
   const raw=JSON.stringify(next);
   localStorage.setItem(KEY,raw);
   if(localStorage.getItem(KEY)!==raw)throw Error('El navegador no confirmó el guardado.');
-  savedRaw=raw;state=next;render();return true;
+  savedRaw=raw;state=next;
+  window.dispatchEvent(new Event('rumbo:routines-saved'));
+  render();return true;
  }catch(e){message('No se guardó: '+e.message);return false;}
 }
 function renderFocus(){
