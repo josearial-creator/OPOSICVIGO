@@ -6,6 +6,12 @@ La cabecera de código comprobada en `rumbo-production-integration` es `8171d630
 
 El commit que añade esta nota acredita la escritura en la rama mediante la conexión de GitHub utilizada para leer el código y consultar Actions. Para continuar desde Chat, abrir esta rama en su cabecera actual y revisar cómo se utiliza `production-private-archive.mjs` en la interfaz real, tomando como referencia `production-private-archive.test.mjs`. Después, retomar las conexiones de módulos aún pendientes del punto 2. La ejecución citada corresponde al commit de código anterior a esta nota.
 
+## Siguiente intervención desde Chat
+
+La ejecución por push de la cabecera `5325a617f83471da274b5b3d26b33ed173f55e9d` finalizó correctamente. [GitHub Actions 76](https://github.com/josearial-creator/OPOSICVIGO/actions/runs/47656097945). Se revisaron las interfaces de los tres componentes. La siguiente tarea se puede realizar íntegramente mediante GitHub.
+
+Partir del guardado real de Tareas en `docs/rumbo/asistente.js`. Seguir sus llamadas y reutilizar el adaptador existente si lo hay. Integrar la proyección en la cola local de una sesión confirmada. Antes de marcar una captura como completa, probar con datos ficticios que se reconstruye el original, incluidos el orden y los campos de nivel superior: `projectLegacyRecords` solo enumera los nombres de los campos no proyectados en `unmapped`. Comprobar el tamaño del sobre cifrado (máximo 65 536 bytes). Para las dos fuentes cifradas admitidas por `capturePrivateBlobs`, verificar la restauración por fragmentos y el SHA-256. El límite actual es 6 MiB por fuente. Ante un formato o tamaño no admitido, conservar el original íntegro e indicar que su sincronización está pendiente. Cubrir reintento y cierre sin duplicación con una prueba de integración por el guardado real. Mantener el Worker desactivado durante esta etapa.
+
 ## Punto de partida
 Rama rumbo-production-integration. Usar su HEAD actualizado, no el checkout antiguo de Ubuntu. CI completa aprobada en ejecución 47645326233. El Worker independiente rumbo-private-sync fue desplegado el 6 de diciembre de 2026 con versión inicial d3455c86-262c-4bad-98ce-75c982f4b0bd y última versión de secretos 5ab68bd4-3888-4ebe-834a-7ce706f23146 según salida Wrangler aportada por el propietario. Sigue desactivado, workers_dev=false, sin rutas públicas. No repetir creación ni secretos si siguen presentes. Backend rumbo-entrenador y Vercel siguen siendo autoridades existentes; no retirarlos.
 
