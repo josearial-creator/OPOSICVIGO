@@ -123,3 +123,24 @@ test('queue write before a lost checkpoint is recovered without duplicating or r
  assert.equal((await run()).reason,'conflict');assert.deepEqual(JSON.parse(raw).items,[]);
  assert.equal(revisions.length,1);
 });
+
+test('compatible edits reconcile automatically once with a valid checkpoint',async()=>{
+ const deviceId='a'.repeat(64),other='b'.repeat(64),revisions=[];
+ const task={id:'merge',text:'Fictitious',done:false,nextStep:'',createdAt:'2026-01-01T00:00:00Z'};
+ let raw=JSON.stringify({items:[task],priorityIds:[]});
+ const storage={getItem:()=>raw},assistant={getSnapshot:()=>JSON.parse(raw),applySyncedTasks(expected,items,priorityIds,privateTaskSync){
+  if(expected!==raw)return false;
+  assert.ok(privateTaskSync.heads.every(h=>/^task:[a-f0-9]{64}$/.test(h.revisionId)));
+  raw=JSON.stringify({items,priorityIds,privateTaskSync});return true;
+ }};
+ const session={readWithQueued:async()=>({revisions:[...revisions]}),queue:async r=>{revisions.push(r);}};
+ const run=()=>syncTaskRecords({storage,assistant,session,deviceId,vaultId,crypto});
+ await run();const root=revisions[0];
+ raw=JSON.stringify({...JSON.parse(raw),items:[{...task,text:'local'}]});await run();
+ const {planTaskChanges}=await import('./production-task-reconcile.mjs');
+ const remote=await planTaskChanges({before:[task],after:[{...task,nextStep:'remote'}],baseline:new Map([[root.recordId,root]]),deviceId:other,crypto});
+ revisions.push(...remote);
+ assert.equal((await run()).queued,1);
+ assert.deepEqual(JSON.parse(raw).items,[{...task,text:'local',nextStep:'remote'}]);
+ assert.equal(revisions.length,4);assert.equal((await run()).queued,0);assert.equal(revisions.length,4);
+});
