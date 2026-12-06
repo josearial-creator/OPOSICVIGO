@@ -4,13 +4,15 @@ import {chromium,devices} from '../../tests/node_modules/playwright/index.mjs';
 import assert from 'node:assert/strict';
 const bundle=await readFile(new URL('../../.pages-output/rumbo/private-sync/production-task-entry.js',import.meta.url));
 const assistantJs=await readFile(new URL('../../.pages-output/rumbo/asistente.js',import.meta.url));
+const routinesJs=await readFile(new URL('../../.pages-output/rumbo/rutinas-hoy.js',import.meta.url));
 const organizationJs=await readFile(new URL('../../.pages-output/rumbo/organizacion.js',import.meta.url));
 const html=await readFile(new URL('../../.pages-output/rumbo/index.html',import.meta.url),'utf8');
 assert.ok(html.includes('type="module" src="private-sync/production-task-entry.js"'));
 const server=createServer((req,res)=>{
+ if(req.url==='/rutinas-hoy.js'){res.writeHead(200,{'Content-Type':'text/javascript'});return res.end(routinesJs);}
  if(req.url==='/organizacion.js'){res.writeHead(200,{'Content-Type':'text/javascript'});return res.end(organizationJs);}
  if(req.url==='/asistente.js'){res.writeHead(200,{'Content-Type':'text/javascript'});return res.end(assistantJs);}
- if(req.url==='/real'){res.writeHead(200,{'Content-Type':'text/html'});return res.end('<!doctype html><meta charset="utf-8"><section id="mi-dia"></section><section id="productividad"></section><section id="proyectos"></section><section id="metricas-personales"></section><section id="copias-rumbo"></section><button id="need-stop">Parada</button><dialog id="assistant-stop-dialog"><input id="stop-current"><input id="stop-next"><button id="stop-park">Aparcar</button><button id="stop-done">Hecha</button><button id="stop-close">Cerrar</button></dialog><script>window.RumboSession={available:()=>true,subscribe:()=>()=>{}};</script><script defer src="/asistente.js"></script><script defer src="/organizacion.js"></script><script type="module" src="/entry.js"></script>');}
+ if(req.url==='/real'){res.writeHead(200,{'Content-Type':'text/html'});return res.end('<!doctype html><meta charset="utf-8"><section id="mi-dia"></section><section id="productividad"></section><section id="proyectos"></section><section id="metricas-personales"></section><section id="copias-rumbo"></section><button id="need-stop">Parada</button><dialog id="assistant-stop-dialog"><input id="stop-current"><input id="stop-next"><button id="stop-park">Aparcar</button><button id="stop-done">Hecha</button><button id="stop-close">Cerrar</button></dialog><script>window.RumboSession={available:()=>true,subscribe:()=>()=>{}};</script><script defer src="/asistente.js"></script><script defer src="/organizacion.js"></script><script defer src="/rutinas-hoy.js"></script><script type="module" src="/entry.js"></script>');}
  if(req.url==='/entry.js'){res.writeHead(200,{'Content-Type':'text/javascript'});return res.end(bundle);}
  if(req.url==='/'){res.writeHead(200,{'Content-Type':'text/html'});return res.end('<!doctype html><meta charset="utf-8"><section id="copias-rumbo"></section><script>window.RumboSession={available:()=>true,subscribe:()=>()=>{}};</script><script type="module" src="/entry.js"></script>');}
  res.writeHead(404);res.end();
@@ -92,6 +94,14 @@ try{
  assert.equal(savedOrg.length,2);
  assert.equal(savedOrg[0].reviews[0].achieved,'Revision ficticia');
  assert.equal(savedOrg[1].plans[0].focus,'Plan ficticio');
+ assert.deepEqual(realExternal,[]);assert.deepEqual(errors,[]);
+ await real.locator('[data-routine="estudiar"]').check();
+ await real.waitForFunction(()=>{const s=JSON.parse(localStorage.getItem('rumbo-rutinas-hoy-v1'));return s?.privateRoutineSync?.heads?.length===1&&Object.values(s.days).some(d=>d.routines.includes('estudiar'));});
+ const routineBefore=await real.evaluate(()=>localStorage.getItem('rumbo-rutinas-hoy-v1'));
+ await real.reload();
+ await real.getByText('Captura cifrada en cola local. Envío desactivado.',{exact:true}).waitFor();
+ assert.equal(await real.evaluate(()=>localStorage.getItem('rumbo-rutinas-hoy-v1')),routineBefore);
+ assert.equal(await real.locator('[data-routine="estudiar"]').isChecked(),true);
  assert.deepEqual(realExternal,[]);assert.deepEqual(errors,[]);
  await realContext.close();
  console.log('PASS real assistant UI: saved task, durable revision checkpoint, reload, draft protection and offline edit');
