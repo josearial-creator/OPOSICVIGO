@@ -45,3 +45,13 @@ test('send validates receipt and rejects invalid envelope before network call',a
   client.append=async()=>({id:a.id,seq:0});await assert.rejects(t.send(a),/Invalid acknowledgement/);
  }finally{store.close();}
 });
+
+test('production transport rejects laboratory ciphertext before sending or persisting',async()=>{
+ const {opts,store,a,row}=await fixture();let calls=0;
+ const client={append:async()=>{calls++;return {id:a.id,seq:1};},pull:async()=>({updates:[row(a,1)],cursor:1,more:false})};
+ try{
+  const t=createEncryptedPrivateTransport({client,store,key:opts.key,crypto,mode:'production'});
+  await assert.rejects(t.send(a));assert.equal(calls,0);
+  await assert.rejects(t.pull());assert.equal((await store.read()).cursor,0);
+ }finally{store.close();}
+});
