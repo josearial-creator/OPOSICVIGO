@@ -68,4 +68,16 @@ $('#prep-import').onclick = () => {
   }
 };
 $('#prep-export').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='rumbo-preparacion.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};
+window.RumboPreparationSync=Object.freeze({read:()=>structuredClone(db),apply(expected,next){
+ if(damaged||savedRaw!==expected||localStorage.getItem(key)!==expected||!Array.isArray(next.units)||next.units.length>15000||!next.units.every(valid)||!validTotals(next.totals))return false;
+ for(const field of ['units','totals']){
+  const cp=next.privatePreparationSync?.[field];
+  if(!cp||!/^[a-f0-9]{32}:[a-f0-9]{64}$/.test(cp.scope)||!Array.isArray(cp.heads)||cp.heads.length>15000||cp.heads.some(h=>!h||!new RegExp('^prep-'+field+':[a-f0-9]{64}$').test(h.recordId)||!new RegExp('^prep-rev-'+field+':[a-f0-9]{64}$').test(h.revisionId))||new Set(cp.heads.map(h=>h.recordId)).size!==cp.heads.length)return false;
+ }
+ const changed=JSON.stringify(next.units)!==JSON.stringify(db.units)||JSON.stringify(next.totals)!==JSON.stringify(db.totals);
+ if(changed&&(root.contains(document.activeElement)||['prep-register','prep-reference','prep-transfer'].some(id=>document.getElementById(id).open)))return false;
+ const candidate={...db,units:structuredClone(next.units),totals:structuredClone(next.totals),privatePreparationSync:structuredClone(next.privatePreparationSync)};
+ try{const raw=JSON.stringify(candidate);if(localStorage.getItem(key)!==expected)return false;localStorage.setItem(key,raw);savedRaw=raw;db=candidate;}catch{return false;}
+ if(changed)render();return true;
+}});
 render();if(damaged)status('Datos locales ilegibles; no se sobrescribirán.');})();
