@@ -3,6 +3,7 @@ import {transferKey,keyFingerprint} from './private-transfer.mjs';
 import {openProductionSession} from './production-session.mjs';
 import {openBrowserIdentity} from './browser-device.mjs';
 import {attachTaskBridge} from './production-task-bridge.mjs';
+import {attachHistoryBridge} from './production-history-bridge.mjs';
 import {attachRoutineBridge} from './production-routine-bridge.mjs';
 import {attachEvolutionBridge} from './production-evolution-bridge.mjs';
 import {attachOrganizationBridge} from './production-organization-bridge.mjs';
@@ -15,7 +16,7 @@ export function mountTaskCapture({win,doc,storage,indexedDB,legacySession,vaultI
  function transition(){
   const at=++generation;
   chain=chain.catch(()=>{}).then(async()=>{
-   if(active){const old=active;active=null;try{await Promise.all([old.bridge.close(),old.archive.close(),old.organization.close(),old.evolution.close(),old.routines.close()]);}finally{await old.session.close();}}
+   if(active){const old=active;active=null;try{await Promise.all([old.bridge.close(),old.archive.close(),old.organization.close(),old.evolution.close(),old.routines.close(),old.history.close()]);}finally{await old.session.close();}}
    if(closed||at!==generation||!legacySession.available())return;
    const identity=await openBrowserIdentity(indexedDB,vaultId,win.crypto,'production');
    const session=await openProductionSession({indexedDB,identity,vaultId,baseUrl:'https://rumbo-private-sync.jose-arial.workers.dev',crypto:win.crypto,online:()=>false,fetcher:()=>{throw Error('Production network disabled');}});
@@ -26,8 +27,9 @@ export function mountTaskCapture({win,doc,storage,indexedDB,legacySession,vaultI
    const organization=attachOrganizationBridge({win,storage,session,deviceId:identity.deviceId,vaultId,legacySession,onStatus:s=>{if(s.state==='pending')report(s);}});
    const evolution=attachEvolutionBridge({win,storage,session,deviceId:identity.deviceId,vaultId,legacySession,onStatus:s=>{if(s.state==='pending')report(s);}});
    const routines=attachRoutineBridge({win,storage,session,deviceId:identity.deviceId,vaultId,legacySession,onStatus:s=>{if(s.state==='pending')report(s);}});
-   active={bridge,archive,organization,evolution,routines,session};
-   await bridge.capture();await organization.capture();await evolution.capture();await routines.capture();await archive.capture();
+   const history=attachHistoryBridge({win,storage,session,deviceId:identity.deviceId,legacySession,onStatus:s=>{if(s.state==='pending')report(s);}});
+   active={bridge,archive,organization,evolution,routines,history,session};
+   await bridge.capture();await organization.capture();await evolution.capture();await routines.capture();await history.capture();await archive.capture();
   }).catch(()=>report({state:'pending',reason:'setup-or-storage'}));
   return chain;
  }
@@ -36,10 +38,10 @@ export function mountTaskCapture({win,doc,storage,indexedDB,legacySession,vaultI
   if(closed||!active||!legacySession.available()||doc?.hidden||refreshing)return refreshing;
   const current=active,at=generation;
   refreshing=(async()=>{
-   await current.bridge.capture();await current.organization.capture();await current.evolution.capture();await current.routines.capture();await current.archive.capture();
+   await current.bridge.capture();await current.organization.capture();await current.evolution.capture();await current.routines.capture();await current.history.capture();await current.archive.capture();
    if(closed||active!==current||at!==generation||!legacySession.available())return;
    const status=await current.session.tick();
-   if(!closed&&active===current&&at===generation&&legacySession.available()&&['synced','pending'].includes(status.state)){await current.bridge.capture();await current.organization.capture();await current.evolution.capture();await current.routines.capture();}
+   if(!closed&&active===current&&at===generation&&legacySession.available()&&['synced','pending'].includes(status.state)){await current.bridge.capture();await current.organization.capture();await current.evolution.capture();await current.routines.capture();await current.history.capture();}
   })().catch(()=>report({state:'pending',reason:'refresh'})).finally(()=>{refreshing=null;});
   return refreshing;
  }
@@ -47,7 +49,7 @@ export function mountTaskCapture({win,doc,storage,indexedDB,legacySession,vaultI
  win.addEventListener('online',refresh);win.addEventListener('focus',refresh);doc?.addEventListener?.('visibilitychange',refresh);
  const unsubscribe=legacySession.subscribe(transition);
  void transition();
- return {ready:()=>chain,retry:async()=>{if(!active)return transition();await active.bridge.capture();await active.organization.capture();await active.evolution.capture();await active.routines.capture();await active.archive.capture();},async close(){closed=true;unsubscribe();if(timer!==undefined)win.clearInterval?.(timer);win.removeEventListener('online',refresh);win.removeEventListener('focus',refresh);doc?.removeEventListener?.('visibilitychange',refresh);await transition();await refreshing;}};
+ return {ready:()=>chain,retry:async()=>{if(!active)return transition();await active.bridge.capture();await active.organization.capture();await active.evolution.capture();await active.routines.capture();await active.history.capture();await active.archive.capture();},async close(){closed=true;unsubscribe();if(timer!==undefined)win.clearInterval?.(timer);win.removeEventListener('online',refresh);win.removeEventListener('focus',refresh);doc?.removeEventListener?.('visibilitychange',refresh);await transition();await refreshing;}};
 }
 // Local provisioning only. A configured vault cannot be silently replaced.
 export async function provisionTaskDevice({indexedDB,crypto,legacySession,vaultId,code,confirmation}){
