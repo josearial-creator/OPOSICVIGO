@@ -37,3 +37,42 @@ test('transactional relay authorizes every operation, isolates vaults and dedupl
  assert.equal((await relay.pull(a.token)).cursor,1);
  now=1000;await assert.rejects(relay.pull(a.token),/Unauthorized/);
 });
+
+async function capacityFixture(limits){
+ const db=storage(),vaultId='ab'.repeat(16),clock=()=>0;
+ const opts={storage:db,vaultId,crypto,clock};
+ const reg=createDurableRegistry(opts),sessions=createSessionService({...opts,ttl:1000});
+ const identity=await createDeviceIdentity(crypto);
+ const c=createDeviceChallenge({vaultId,deviceId:identity.deviceId,crypto});
+ await reg.enroll({challenge:c,publicJwk:identity.publicJwk,signature:await signDeviceChallenge({identity,challenge:c,crypto})});
+ const challenge=await reg.issue(identity.deviceId);
+ const {token}=await sessions.login({challenge,signature:await signDeviceChallenge({identity,challenge,crypto})});
+ return {relay:createPrivateRelay({...opts,limits}),token};
+}
+test('configured row capacity rejects new writes but accepts retries',async()=>{
+ const {relay,token}=await capacityFixture({maxRows:2,maxBytes:65536});
+ const a=new Uint8Array(32).fill(1),b=new Uint8Array(32).fill(2),c=new Uint8Array(32).fill(3);
+ const first=await relay.append(token,a);await relay.append(token,b);
+ await assert.rejects(relay.append(token,c),/quota reached/);
+ assert.deepEqual(await relay.append(token,a),first);
+ assert.equal((await relay.pull(token)).cursor,2);
+});
+test('byte capacity rejects overflow without losing existing ciphertext',async()=>{
+ const {relay,token}=await capacityFixture({maxRows:100,maxBytes:65536});
+ const a=new Uint8Array(65536).fill(1);
+ await relay.append(token,a);
+ await assert.rejects(relay.append(token,new Uint8Array(32)),/quota reached/);
+ const page=await relay.pull(token);
+ assert.equal(page.cursor,1);assert.deepEqual(page.updates[0].bytes,a);
+});
+test('invalid capacity is rejected before use',()=>{
+ const opts={storage:storage(),vaultId:'ab'.repeat(16),crypto};
+ for(const limits of [{maxRows:0,maxBytes:65536},{maxRows:100001,maxBytes:65536},{maxRows:1,maxBytes:65535},{maxRows:1,maxBytes:256*1024*1024+1},{maxRows:1.5,maxBytes:65536}]){
+  assert.throws(()=>createPrivateRelay({...opts,limits}),/Invalid relay capacity/);
+ }
+});
+test('configured capacity accepts data above the former row limit',async()=>{
+ const {relay,token}=await capacityFixture({maxRows:1001,maxBytes:65536});
+ for(let i=0;i<1001;i++){const bytes=new Uint8Array(32);new DataView(bytes.buffer).setUint32(0,i);await relay.append(token,bytes);}
+ const page=await relay.pull(token,1000);assert.equal(page.cursor,1001);assert.equal(page.more,false);
+});
