@@ -58,5 +58,53 @@ class ExportTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 backup.store(data,corrupt)
 
+class IntegrationTests(unittest.TestCase):
+    def get(self, path):
+        if path == "/calendar/events":
+            return {"captured_at":"2026-12-06T08:00:00Z","events":[{"id":"test-event","title":"synthetic"}]}
+        if path == "/anytype/tasks":
+            return {"total":1,"tareas":[{"id":"test-task","titulo":"synthetic"}],"sincronizado_en":"2026-12-06T08:00:00Z"}
+        if path == "/notes":
+            return {"notes":[]}
+        if path == "/training":
+            return {"records":[]}
+        return {"versions":[],"cursor":None}
+
+    def test_opt_in_and_legacy_compatibility(self):
+        old = backup.collect(self.get)
+        new = backup.collect(self.get, include_integrations=True)
+        self.assertNotIn("calendar", old["collections"])
+        self.assertEqual(new["collections"]["calendar"][0]["snapshot"]["events"][0]["id"], "test-event")
+        self.assertEqual(new["collections"]["anytype"][0]["snapshot"]["total"], 1)
+        backup.manifest(old["collections"])
+        backup.manifest(new["collections"])
+        del new["collections"]["anytype"]
+        with self.assertRaises(ValueError):
+            backup.manifest(new["collections"])
+
+    def test_duplicate_and_incomplete_integration_rejected(self):
+        def duplicate(path):
+            result = self.get(path)
+            if path == "/calendar/events":
+                result["events"] *= 2
+            return result
+        with self.assertRaises(ValueError):
+            backup.collect_integrations(duplicate)
+        def truncated(path):
+            result = self.get(path)
+            if path == "/anytype/tasks":
+                result["total"] = 2
+            return result
+        with self.assertRaises(ValueError):
+            backup.collect_integrations(truncated)
+
+    def test_unsynced_empty_snapshot_preserved(self):
+        def empty(path):
+            if path == "/calendar/events":
+                return {"captured_at":None,"events":[]}
+            return {"total":0,"tareas":[],"sincronizado_en":None}
+        result = backup.collect_integrations(empty)
+        self.assertIsNone(result["calendar"][0]["snapshot"]["captured_at"])
+
 if __name__=="__main__":
     unittest.main()
