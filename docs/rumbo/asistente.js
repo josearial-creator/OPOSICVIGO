@@ -353,11 +353,16 @@ window.RumboAssistant={
  getSnapshot:()=>JSON.parse(JSON.stringify(state)),
  // Apply only task fields, using the exact saved snapshot as an optimistic lease.
  // Refuse to overwrite unsaved in-memory changes, another tab, or a running task draft.
- applySyncedTasks:(expectedRaw,items,priorityIds)=>{
+ applySyncedTasks:(expectedRaw,items,priorityIds,checkpoint)=>{
   if(locked||savedRaw!==expectedRaw||localStorage.getItem(KEY)!==expectedRaw)return false;
   if(expectedRaw!==null&&JSON.stringify(state)!==expectedRaw)return false;
   if(expectedRaw===null&&(state.items.length||state.sessions.length||state.timer))return false;
-  const candidate={...state,items:structuredClone(items),priorityIds:structuredClone(priorityIds)};
+  // Store only authenticated revision identifiers, atomically with the task state.
+  // Never reuse another vault/device's checkpoint as a local baseline.
+  if(checkpoint!==undefined){
+   if(!checkpoint||!/^([a-f0-9]{32}):([a-f0-9]{64})$/.test(checkpoint.scope)||!Array.isArray(checkpoint.heads)||checkpoint.heads.length>10000||checkpoint.heads.some(h=>!h||!/^assistant-task:[a-f0-9]{64}$/.test(h.recordId)||!/^task:[a-f0-9]{64}$/.test(h.revisionId))||new Set(checkpoint.heads.map(h=>h.recordId)).size!==checkpoint.heads.length)return false;
+  }
+  const candidate={...state,items:structuredClone(items),priorityIds:structuredClone(priorityIds),...(checkpoint===undefined?{}:{privateTaskSync:structuredClone(checkpoint)})};
   if(!valid(candidate)||new Set(items.map(t=>t.id)).size!==items.length)return false;
   if(state.timer?.taskId&&!candidate.items.some(t=>t.id===state.timer.taskId&&!t.done))return false;
   const input=$('assistant-step-input'),form=$('assistant-step-form');
