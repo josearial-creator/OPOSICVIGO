@@ -1,5 +1,5 @@
 import {queueTaskCapture} from './production-task-capture.mjs';
-import {planTaskChanges,reconcileTasks,taskRecordId} from './production-task-reconcile.mjs';
+import {planTaskChanges,reconcileTasks,taskRecordId,planCompatibleTaskMerge} from './production-task-reconcile.mjs';
 import {inspectRevisions} from './record-revisions.mjs';
 const key='rumbo-asistente-v1';
 const canonical=v=>JSON.stringify(v,(_k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
@@ -32,13 +32,24 @@ export async function syncTaskRecords({storage,assistant,session,deviceId,vaultI
   if(local.has(id))throw Error('Duplicate local task');
   local.set(id,t);
  }
- const before=[],after=[];
+ const before=[],after=[],merges=[];
  // A missing checkpoint is not a deletion. An unmatched own revision may
  // indicate a crash between queueing and saving the checkpoint: do not resurrect.
  for(const id of new Set([...local.keys(),...baseline.keys(),...groups.keys()])){
   const current=local.get(id),base=baseline.get(id),rows=groups.get(id)||[];
   const graph=inspectRevisions(id,rows);
-  if(graph.state==='incomplete'||graph.state==='conflict'){blocked.add(id);continue;}
+  if(graph.state==='incomplete'){blocked.add(id);continue;}
+  if(graph.state==='conflict'){
+   // Only the lexicographically first participating device proposes a merge.
+   // Preserve unsaved divergence and avoid competing automatic merge branches.
+   const owner=graph.heads.map(r=>r.deviceId).sort()[0];
+   const localHead=graph.heads.find(r=>!r.deleted&&same(r.value.task,current));
+   if(owner===deviceId&&base&&localHead&&base.revisionId===localHead.revisionId){
+    const merge=await planCompatibleTaskMerge({recordId:id,revisions:rows,deviceId,crypto});
+    if(merge){merges.push(merge);continue;}
+   }
+   blocked.add(id);continue;
+  }
   const head=graph.heads[0];
   if(!base){
    if(!head&&current){after.push(current);continue;}
@@ -57,9 +68,9 @@ export async function syncTaskRecords({storage,assistant,session,deviceId,vaultI
  }
  const outgoing=await planTaskChanges({before,after,baseline,deviceId,crypto});
  if(!available()||storage.getItem(key)!==raw)return {state:'pending',reason:'local-change'};
- for(const r of outgoing)await session.queue(r);
+ for(const r of [...outgoing,...merges])await session.queue(r);
  if(!available()||storage.getItem(key)!==raw)return {state:'pending',reason:'local-change'};
- const all=[...revisions,...outgoing];
+ const all=[...revisions,...outgoing,...merges];
  // Newly queued revisions represent exactly the current saved local state.
  for(const r of outgoing)baseline.set(r.recordId,r);
  // Leave conflicted records untouched, retaining the existing checkpoint.
@@ -71,7 +82,7 @@ export async function syncTaskRecords({storage,assistant,session,deviceId,vaultI
  if(!same(state.items,result.state.items)||!same(state.priorityIds,result.state.priorityIds)||!same(checkpoint,next)){
   if(!assistant.applySyncedTasks(raw,result.state.items,result.state.priorityIds,next))return {state:'pending',reason:'local-change'};
  }
- return conflicts?{state:'pending',reason:'conflict',conflicts}:{state:'queued',queued:outgoing.length};
+ return conflicts?{state:'pending',reason:'conflict',conflicts}:{state:'queued',queued:outgoing.length+merges.length};
 }
 // Candidate attachment, with legacy archival fallback for clients without the real assistant API.
 export function attachTaskBridge({win,storage,session,deviceId,vaultId,legacySession,onStatus=()=>{}}){
