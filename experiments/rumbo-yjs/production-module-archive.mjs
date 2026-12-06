@@ -71,11 +71,11 @@ export async function recoverModuleArchive(revisions,crypto=globalThis.crypto){
  if(await hash(raw,crypto)!==first.digest)throw Error('Archive digest mismatch');
  return {key:first.key,raw};
 }
-export function attachModuleArchive({win,storage,session,deviceId,legacySession,onStatus=()=>{}}){
+export function attachModuleArchive({win,storage,session,deviceId,legacySession,exclude=[],onStatus=()=>{}}){
  let chain=Promise.resolve(),closed=false;
  const report=s=>{try{onStatus(s);}catch{}return s;};
  function capture(keys=MODULE_KEYS){
-  const frozen=keys.map(k=>[k,storage.getItem(k)]);
+  const frozen=keys.filter(k=>!exclude.includes(k)).map(k=>[k,storage.getItem(k)]);
   chain=chain.catch(()=>{}).then(async()=>{
    if(closed||!legacySession.available())return report({state:'pending',reason:'locked'});
    let queued=0,blocked=0;
