@@ -351,6 +351,28 @@ function renderProductivity(){
 function render(){renderTasks();renderTimer();renderProductivity();updateAvailability();}
 window.RumboAssistant={
  getSnapshot:()=>JSON.parse(JSON.stringify(state)),
+ // Apply only task fields, using the exact saved snapshot as an optimistic lease.
+ // Refuse to overwrite unsaved in-memory changes, another tab, or a running task draft.
+ applySyncedTasks:(expectedRaw,items,priorityIds)=>{
+  if(locked||savedRaw!==expectedRaw||localStorage.getItem(KEY)!==expectedRaw)return false;
+  if(expectedRaw!==null&&JSON.stringify(state)!==expectedRaw)return false;
+  if(expectedRaw===null&&(state.items.length||state.sessions.length||state.timer))return false;
+  const candidate={...state,items:structuredClone(items),priorityIds:structuredClone(priorityIds)};
+  if(!valid(candidate)||new Set(items.map(t=>t.id)).size!==items.length)return false;
+  if(state.timer?.taskId&&!candidate.items.some(t=>t.id===state.timer.taskId&&!t.done))return false;
+  const input=$('assistant-step-input'),form=$('assistant-step-form');
+  const current=state.items.find(t=>t.id===form.dataset.taskId);
+  if(current&&input.value!==current.nextStep)return false;
+  const previous=state;
+  try{
+   const raw=JSON.stringify(candidate);
+   if(localStorage.getItem(KEY)!==expectedRaw)return false;
+   localStorage.setItem(KEY,raw);savedRaw=raw;state=candidate;
+  }catch{state=previous;return false;}
+  form.dataset.taskId='';render();
+  window.dispatchEvent(new Event('rumbo:assistant-reconciled'));
+  return true;
+ },
  getTimerSnapshot:()=>state.timer?{...state.timer,seconds:timerSeconds()}:null,
  addTask:(text,projectId)=>{
   const title=String(text||'').trim();
