@@ -37,3 +37,6 @@ El commit 0142831a706e1606dbcb0093db23e6de608b0f5e pasó la ejecución 476586655
 
 ## Preparación de copia definitiva desde Chat
 Se añadieron ops/rumbo-production/PRE-CUTOVER-BACKUP.md (fc8e49f753edfafaf86104b93cfc78866b66e177) y verify-api-restore.py (14716b7375c1174e1013043a35d9fe8d134af1d1). Reutilizan servicio Restic existente y manifiesto por registro; distinguen recuperación de seis API de cobertura integral. Verificador nuevo pendiente de prueba; no ejecutar corte hasta validarlo y completar integración, inventario de fuentes locales/D1/KV, copia fresca, restauración y comparación privada. No se ha ejecutado copia real ni modificado Ubuntu/Cloudflare/Vercel. Work debe seguir el procedimiento cuando el candidato integrado esté aprobado.
+
+## Validación de recuperación desde Chat
+Se añadieron cinco pruebas de verify-api-restore.py (commit 2818733c719b424029937ddb7af98bcd75612754) y se amplió el workflow de copia para ejecutar pruebas en push de esta rama y comprobar una restauración Restic real con datos exclusivamente ficticios (d256731dc9fa5242f8f422479207479751fb818c). Ejecuciones 47678873981 (copia) y 47678873949 (migración) en cola al consultar; confirmar resultados antes de considerar validada la herramienta. No se ha ejecutado copia de producción ni cambiado infraestructura. Continuar desde HEAD con integración real de módulos.
