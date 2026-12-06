@@ -7,7 +7,7 @@ export function createBrowserKeyStore(indexedDB,vaultId,deviceId,mode='synthetic
  if(!['synthetic','production'].includes(mode))throw Error('Invalid key store mode');
  if(!/^[a-f0-9]{32}$/.test(vaultId)||!/^[a-f0-9]{64}$/.test(deviceId))throw Error('Invalid identity');
  const id=vaultId+':'+deviceId;
- async function transaction(mode,action){
+ async function transaction(accessMode,action){
   const db=await new Promise((resolve,reject)=>{
    const req=indexedDB.open('rumbo-private-'+mode+'-keys-v1',1);
    req.onupgradeneeded=()=>req.result.createObjectStore('keys');
@@ -15,7 +15,7 @@ export function createBrowserKeyStore(indexedDB,vaultId,deviceId,mode='synthetic
    req.onblocked=()=>reject(Error('Key store blocked'));
   });
   try{return await new Promise((resolve,reject)=>{
-   const tx=db.transaction('keys',mode),req=action(tx.objectStore('keys'));
+   const tx=db.transaction('keys',accessMode),req=action(tx.objectStore('keys'));
    tx.oncomplete=()=>resolve(req.result);tx.onabort=()=>reject(tx.error??Error('Key transaction aborted'));
   });}finally{db.close();}
  }
