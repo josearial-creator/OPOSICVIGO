@@ -19,7 +19,8 @@ jobs:
         working-directory: experiments/rumbo-yjs
       - run: npx --no-install esbuild private-production-worker.mjs --bundle --platform=neutral --format=esm --external:cloudflare:workers --outfile=/tmp/rumbo-private-production.mjs
         working-directory: experiments/rumbo-yjs
-      - run: node --test experiments/rumbo-yjs/migration-release-gate.test.mjs experiments/rumbo-yjs/private-relay.test.mjs experiments/rumbo-yjs/private-http.test.mjs experiments/rumbo-yjs/private-worker-core.test.mjs experiments/rumbo-yjs/private-guard.test.mjs experiments/rumbo-yjs/private-client.test.mjs experiments/rumbo-yjs/browser-key-store.test.mjs experiments/rumbo-yjs/private-transfer.test.mjs experiments/rumbo-yjs/encrypted-revision-store.test.mjs experiments/rumbo-yjs/encrypted-private-transport.test.mjs experiments/rumbo-yjs/revision-envelope.test.mjs experiments/rumbo-yjs/private-coordinator.test.mjs experiments/rumbo-yjs/legacy-save-bridge.test.mjs experiments/rumbo-yjs/verify-local-migration.test.mjs
+      - run: npm test
+        working-directory: experiments/rumbo-yjs
   recovery-build:
     runs-on: ubuntu-latest
     timeout-minutes: 12
