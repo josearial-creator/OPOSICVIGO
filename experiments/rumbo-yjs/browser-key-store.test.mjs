@@ -17,3 +17,14 @@ test('nonextractable key survives reopening, isolated by device, removable',asyn
  assert.equal(await createBrowserKeyStore(db,vault,'ef'.repeat(32)).load(),null);
  await reopened.remove();assert.equal(await store.load(),null);
 });
+
+test('production key store never loads or removes laboratory key material',async()=>{
+ const db=new IDBFactory(),vault='ab'.repeat(16),id='cd'.repeat(32);
+ const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+ const lab=createBrowserKeyStore(db,vault,id),prod=createBrowserKeyStore(db,vault,id,'production');
+ await lab.save({key,fingerprint:'12'.repeat(8),confirmed:true});
+ assert.equal(await prod.load(),null);
+ await prod.save({key,fingerprint:'34'.repeat(8),confirmed:true});
+ assert.equal((await lab.load()).fingerprint,'12'.repeat(8));
+ await prod.remove();assert.equal(await prod.load(),null);assert.ok(await lab.load());
+});
