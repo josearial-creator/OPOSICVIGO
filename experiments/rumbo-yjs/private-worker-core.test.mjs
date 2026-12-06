@@ -11,3 +11,14 @@ test('gateway fails closed and routes only configured isolated vault',async()=>{
  assert.equal(calls,0);assert.equal((await privateGateway(req(),env)).status,200);assert.equal(calls,1);
  assert.equal((await privateObjectHandler({},{})(req())).status,503);
 });
+
+test('production routes only approved separate vault and exact configured origin',async()=>{
+ const productionOrigin='https://rumbo-moderno-pruebas.pages.dev';
+ let calls=0;
+ const env={PRIVATE_ENABLED:'production',PRIVATE_RELEASE_APPROVED:'true',PRIVATE_VAULT_ID:'ef'.repeat(16),PRIVATE_ADMIN_SECRET:'cd'.repeat(32),PRIVATE_ORIGIN:productionOrigin,PRIVATE_RELAY:{idFromName(name){assert.equal(name,'private-production-v1:'+env.PRIVATE_VAULT_ID);return name;},get(){return {async fetch(){calls++;return Response.json({ok:true});}};}}};
+ for(const changes of [{PRIVATE_RELEASE_APPROVED:undefined},{PRIVATE_RELEASE_APPROVED:'false'},{PRIVATE_VAULT_ID:'2f00d20f3309469b805214137f9fead8'},{PRIVATE_ORIGIN:origin},{PRIVATE_ORIGIN:'https://mi-rumbo-omega.vercel.app'}])assert.equal((await privateGateway(req(productionOrigin),{...env,...changes})).status,503);
+ assert.equal((await privateGateway(req(origin),env)).status,403);
+ assert.equal(calls,0);
+ assert.equal((await privateGateway(req(productionOrigin),env)).status,200);
+ assert.equal(calls,1);
+});
