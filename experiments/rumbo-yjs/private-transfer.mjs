@@ -5,16 +5,18 @@ import {sealRevision,openRevision,envelopeId} from './revision-envelope.mjs';
 export {generateRecoveryCode};
 // Dedicated synthetic transfer key; fixed domain-separated salt for one configured
 // experimental vault. Recovery code is high entropy, independent of admin secret.
-export async function transferKey(code,vaultId,crypto=globalThis.crypto){
+export async function transferKey(code,vaultId,crypto=globalThis.crypto,mode='synthetic'){
+ if(!['synthetic','production'].includes(mode))throw Error('Invalid transfer mode');
  if(!/^R1-[a-f0-9]{64}$/.test(code)||!/^([a-f0-9]{32})$/.test(vaultId))throw Error('Invalid recovery code');
- const salt=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('rumbo:synthetic:transfer:v1:'+vaultId)));
+ const salt=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('rumbo:'+mode+':transfer:v1:'+vaultId)));
  return deriveSyncKey({secret:code,salt,crypto});
 }
 // Public comparison fingerprint of a randomly generated 256-bit recovery code.
 // Never use this as a credential or with human-chosen passwords.
-export async function keyFingerprint(code,vaultId,crypto=globalThis.crypto){
+export async function keyFingerprint(code,vaultId,crypto=globalThis.crypto,mode='synthetic'){
+ if(!['synthetic','production'].includes(mode))throw Error('Invalid transfer mode');
  if(!/^R1-[a-f0-9]{64}$/.test(code)||!/^([a-f0-9]{32})$/.test(vaultId))throw Error('Invalid recovery code');
- const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('rumbo:synthetic:compare:v2:'+vaultId+':'+code)));
+ const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('rumbo:'+mode+':compare:v2:'+vaultId+':'+code)));
  return Array.from(hash.slice(0,8),x=>x.toString(16).padStart(2,'0')).join('');
 }
 export async function makeTestRecord({key,deviceId,crypto=globalThis.crypto}){
