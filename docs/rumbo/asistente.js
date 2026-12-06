@@ -378,6 +378,15 @@ window.RumboAssistant={
   window.dispatchEvent(new Event('rumbo:assistant-reconciled'));
   return true;
  },
+ applySyncedSessions:(expectedRaw,sessions,checkpoint)=>{
+  if(locked||savedRaw!==expectedRaw||localStorage.getItem(KEY)!==expectedRaw||expectedRaw!==null&&JSON.stringify(state)!==expectedRaw)return false;
+  if(expectedRaw===null&&(state.items.length||state.sessions.length||state.timer))return false;
+  if(!checkpoint||!/^[a-f0-9]{32}:[a-f0-9]{64}$/.test(checkpoint.scope)||!Array.isArray(checkpoint.heads)||checkpoint.heads.length>15000||checkpoint.heads.some(h=>!h||!/^assistant-session:[a-f0-9]{64}$/.test(h.recordId)||!/^session:[a-f0-9]{64}$/.test(h.revisionId))||new Set(checkpoint.heads.map(h=>h.recordId)).size!==checkpoint.heads.length)return false;
+  const candidate={...state,sessions:structuredClone(sessions),privateSessionSync:structuredClone(checkpoint)};
+  if(!valid(candidate)||new Set(sessions.map(s=>s.id)).size!==sessions.length)return false;
+  try{const raw=JSON.stringify(candidate);if(localStorage.getItem(KEY)!==expectedRaw)return false;localStorage.setItem(KEY,raw);savedRaw=raw;state=candidate;}catch{return false;}
+  renderProductivity();window.dispatchEvent(new Event('rumbo:assistant-reconciled'));return true;
+ },
  getTimerSnapshot:()=>state.timer?{...state.timer,seconds:timerSeconds()}:null,
  addTask:(text,projectId)=>{
   const title=String(text||'').trim();
