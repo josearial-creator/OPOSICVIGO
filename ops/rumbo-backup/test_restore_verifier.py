@@ -25,6 +25,24 @@ class RestoreVerifierTests(unittest.TestCase):
         self.assertEqual(len(report["archive_sha256"]), 64)
         self.assertNotIn("synthetic-private-marker", json.dumps(report))
 
+    def test_integration_restore(self):
+        data = fixture()
+        data["collections"].update(backup.collect_integrations(lambda p: {"captured_at":None,"events":[]} if p == "/calendar/events" else {"total":1,"tareas":[{"id":"task","titulo":"synthetic-private-marker"}],"sincronizado_en":"2026-12-06T08:00:00Z"}))
+        data["integrity"]["collections"] = backup.manifest(data["collections"])
+        report = verifier.verify(json.dumps(data).encode(), require_integrations=True)
+        self.assertEqual(report["scope"], "api-with-integrations")
+        self.assertEqual(report["integration_counts"], {"calendar_events":0,"anytype_tasks":1})
+        self.assertFalse(report["integration_captured"]["calendar"])
+        self.assertNotIn("synthetic-private-marker", json.dumps(report))
+        data["collections"]["anytype"][0]["snapshot"]["total"] = 2
+        data["integrity"]["collections"] = backup.manifest(data["collections"])
+        with self.assertRaises(ValueError):
+            verifier.verify(json.dumps(data).encode(), require_integrations=True)
+
+    def test_required_integrations_reject_legacy_snapshot(self):
+        with self.assertRaises(ValueError):
+            verifier.verify(json.dumps(fixture()).encode(), require_integrations=True)
+
     def test_corruption(self):
         data = fixture()
         data["collections"]["notes"][0]["text"] = "changed"
