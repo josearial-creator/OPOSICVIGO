@@ -18,6 +18,7 @@ const node=(tag,cls,value)=>{const x=document.createElement(tag);if(cls)x.classN
 const day=()=>new Date().toLocaleDateString('sv-SE');
 const en=new TextEncoder(),de=new TextDecoder();
 let historyCandidates=[],historyBusy=false,historyMode='imported',historyGeneration=0;
+let savedCipher=null;
 let key=null,salt=null,locked=true,records={version:1,entries:[],questionnaires:[],hypotheses:[]};
 const title=id=>DIM.find(x=>x[0]===id)?.[1]||id;
 const say=text=>{$('obs-status').textContent=text;};
@@ -39,11 +40,13 @@ function from64(s){return Uint8Array.from(atob(s),x=>x.charCodeAt(0));}
 async function derive(pass,s){const base=await crypto.subtle.importKey('raw',en.encode(pass),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt:s,iterations:220000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);}
 async function save(next,stillValid=()=>true){
  if(locked||!key||!valid(next))throw Error('Bóveda cerrada o datos no válidos');
- const previous=records,activeKey=key;
+ const previous=records,activeKey=key,expected=savedCipher;
+ if(localStorage.getItem(STORAGE)!==expected)throw Error('La bóveda cambió en otra pestaña');
  const iv=crypto.getRandomValues(new Uint8Array(12));
  const crypt=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,en.encode(JSON.stringify(next))));
- if(locked||key!==activeKey||records!==previous||!stillValid())throw Error('La bóveda cambió durante el guardado; vuelve a intentarlo.');
- localStorage.setItem(STORAGE,JSON.stringify({version:1,salt:to64(salt),iv:to64(iv),cipher:to64(crypt)}));
+ if(locked||key!==activeKey||records!==previous||localStorage.getItem(STORAGE)!==expected||!stillValid())throw Error('La bóveda cambió durante el guardado; vuelve a intentarlo.');
+ const raw=JSON.stringify({version:1,salt:to64(salt),iv:to64(iv),cipher:to64(crypt)});
+ localStorage.setItem(STORAGE,raw);savedCipher=raw;
  records=next;window.dispatchEvent(new Event('rumbo:observatory-saved'));render();
 }
 function toggle(value){
@@ -87,6 +90,20 @@ async function closeDevice(){
  return true;
 }
 window.RumboObservatory=Object.freeze({close:closeDevice});
+window.RumboObservatorySync=Object.freeze({
+ read:()=>!locked&&key&&savedCipher!==null&&localStorage.getItem(STORAGE)===savedCipher?{raw:savedCipher,state:structuredClone(records)}:null,
+ matches:raw=>!locked&&!!key&&savedCipher===raw&&localStorage.getItem(STORAGE)===raw,
+ async apply(raw,next,stillValid){
+  if(!this.matches(raw)||!valid(next)||!stillValid())return false;
+  for(const field of ['entries','questionnaires','hypotheses','historySeen']){
+   const cp=next.privateObservatorySync?.[field];
+   if(!cp||!/^[a-f0-9]{32}:[a-f0-9]{64}$/.test(cp.scope)||!Array.isArray(cp.heads)||cp.heads.length>100000||cp.heads.some(h=>!h||!new RegExp('^obs-'+field+':[a-f0-9]{64}$').test(h.recordId)||!new RegExp('^obs-rev-'+field+':[a-f0-9]{64}$').test(h.revisionId))||new Set(cp.heads.map(h=>h.recordId)).size!==cp.heads.length)return false;
+  }
+  const changed=['entries','questionnaires','hypotheses','historySeen'].some(f=>JSON.stringify(records[f]??[])!==JSON.stringify(next[f]??[]));
+  if(changed&&(historyBusy||root.contains(document.activeElement)))return false;
+  try{await save(next,()=>this.matches(raw)&&stillValid());return true;}catch{return false;}
+ }
+});
 window.addEventListener('storage',event=>{
  if(event.key===DEVICE_MARK||event.key===null){
   sessionEpoch++;toggle(true);
@@ -104,7 +121,8 @@ async function restoreDevice(){
   const decoded=JSON.parse(de.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:from64(blob.iv)},saved.key,from64(blob.cipher))));
   if(!valid(decoded))throw Error('Datos inválidos');
   if(epoch!==sessionEpoch||localStorage.getItem(DEVICE_MARK)!==token)return;
-  key=saved.key;salt=from64(blob.salt);records=decoded;toggle(false);render();
+  if(localStorage.getItem(STORAGE)!==raw)throw Error('Bóveda modificada');
+  savedCipher=raw;key=saved.key;salt=from64(blob.salt);records=decoded;toggle(false);render();window.dispatchEvent(new Event('rumbo:observatory-opened'));
   say('Bóveda abierta en este dispositivo recordado.');
  }catch{
   if(epoch===sessionEpoch){toggle(true);say('No se pudo restaurar el acceso recordado. Introduce tu contraseña; los datos se conservan.');}
@@ -122,14 +140,15 @@ async function unlock(){
    const text=de.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:from64(blob.iv)},candidate,from64(blob.cipher)));
    const decoded=JSON.parse(text);if(!valid(decoded))throw Error('Datos inválidos');
    if(epoch!==sessionEpoch)return;
-   key=candidate;salt=tempSalt;records=decoded;toggle(false);
+   if(localStorage.getItem(STORAGE)!==stored)throw Error('Bóveda modificada');
+   savedCipher=stored;key=candidate;salt=tempSalt;records=decoded;toggle(false);
   }else{
    const tempSalt=crypto.getRandomValues(new Uint8Array(16)),candidate=await derive(pass,tempSalt);
    if(epoch!==sessionEpoch)return;
-   salt=tempSalt;key=candidate;toggle(false);await save(empty());
+   savedCipher=null;salt=tempSalt;key=candidate;toggle(false);await save(empty());
   }
   if(epoch!==sessionEpoch)return;
-  $('obs-password').value='';render();
+  $('obs-password').value='';render();window.dispatchEvent(new Event('rumbo:observatory-opened'));
   try{
    if($('obs-remember').checked){if(await rememberDevice(epoch))say('Bóveda abierta y recordada en este dispositivo.');}
    else{localStorage.removeItem(DEVICE_MARK);await deviceStore('delete');if(epoch===sessionEpoch)say('Bóveda abierta solo para esta sesión.');}
