@@ -2,6 +2,7 @@ import {planCollectionReconciliation} from './production-collection-reconcile.mj
 const canonical=v=>JSON.stringify(v,(_k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
 const configs={
  path:{key:'rumbo-mi-camino-v1',event:'rumbo:path-saved',api:'RumboPathSync',fields:{days:['map',10000]},checkpoint:'privatePathSync'},
+ replica:{key:'rumbo-replica-v1',event:'rumbo:replica-saved',api:'RumboReplicaSync',fields:{notes:['map',10000],favorites:['observation',2500]},checkpoint:'privateReplicaSync'},
  prep:{key:'rumbo-preparacion-v1',event:'rumbo:preparation-saved',api:'RumboPreparationSync',fields:{units:['observation',15000],totals:['map',5]},checkpoint:'privatePreparationSync'}
 };
 export async function planProgress({kind,state,revisions,deviceId,vaultId,crypto=globalThis.crypto}){
