@@ -1,0 +1,51 @@
+import {createPrivateClient} from './private-client.mjs';
+import {createBrowserKeyStore} from './browser-key-store.mjs';
+import {openOutbox,enqueue} from './revision-outbox.mjs';
+import {openEncryptedRevisionStore} from './encrypted-revision-store.mjs';
+import {createEncryptedPrivateTransport} from './encrypted-private-transport.mjs';
+import {createPrivateCoordinator} from './private-coordinator.mjs';
+import {sealRevision} from './revision-envelope.mjs';
+
+// Explicit opt-in; no automatic enrollment, legacy writes, or network activity on open.
+export async function openProductionSession({indexedDB,identity,vaultId,baseUrl,fetcher,crypto=globalThis.crypto,online,clock=()=>Date.now(),notify,onError}){
+ const deviceId=identity?.deviceId;
+ if(!/^[a-f0-9]{64}$/.test(deviceId??'')||identity.privateKey?.extractable!==false)throw Error('Invalid production identity');
+ const client=createPrivateClient({identity,vaultId,baseUrl,fetcher,crypto,clock,mode:'production'});
+ const keys=createBrowserKeyStore(indexedDB,vaultId,deviceId,'production');
+ const saved=await keys.load();
+ if(!saved?.confirmed)throw Error('Confirmed production recovery key required');
+ const suffix=vaultId+'-'+deviceId;
+ const store=await openEncryptedRevisionStore({indexedDB,key:saved.key,name:'rumbo-encrypted-revisions-production-v1-'+suffix,crypto,mode:'production'});
+ let outbox;
+ try{outbox=await openOutbox(indexedDB,'rumbo-outbox-production-v1-'+suffix,'production');}
+ catch(e){store.close();throw e;}
+ const transport=createEncryptedPrivateTransport({client,store,key:saved.key,crypto,mode:'production'});
+ const coordinator=createPrivateCoordinator({outbox,transport,store,online,clock,notify,onError});
+ let closing=false,closed=false,closePromise;
+ const writes=new Set();
+ const assertOpen=()=>{if(closing||closed)throw Error('Production session closed');};
+ return {
+  queue(revision){
+   assertOpen();
+   const job=(async()=>{
+    if(revision.deviceId!==deviceId)throw Error('Unexpected revision device');
+    const envelope=await sealRevision(revision,saved.key,crypto,'production');
+    if(envelope.bytes.length>65536)throw Error('Revision exceeds relay limit; preserve original');
+    return enqueue(outbox,envelope,crypto);
+   })();
+   writes.add(job);job.then(()=>writes.delete(job),()=>writes.delete(job));
+   return job;
+  },
+  tick(){assertOpen();return coordinator.tick();},
+  async read(){assertOpen();return store.read();},
+  close(){
+   if(closePromise)return closePromise;
+   closing=true;coordinator.stop();
+   closePromise=(async()=>{
+    try{await Promise.allSettled([...writes]);await coordinator.tick();await client.disconnect();}
+    finally{outbox.close();store.close();closed=true;}
+   })();
+   return closePromise;
+  }
+ };
+}
