@@ -87,6 +87,7 @@ try{
  await real.locator('#org-week-plan summary').click();
  await real.locator('#org-week-form [name=focus]').fill('Plan ficticio');
  await real.locator('#org-week-form button').click();
+ await real.waitForFunction(()=>{const s=JSON.parse(localStorage.getItem('rumbo-organizacion-v1'));return s?.privateOrganizationSync?.reviews?.heads?.length===1&&s?.privateOrganizationSync?.plans?.heads?.length===1;});
  const savedOrg=await real.evaluate(()=>window.orgSaved);
  assert.equal(savedOrg.length,2);
  assert.equal(savedOrg[0].reviews[0].achieved,'Revision ficticia');
