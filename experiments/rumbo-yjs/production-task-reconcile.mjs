@@ -1,4 +1,5 @@
 import {createRevision,inspectRevisions} from './record-revisions.mjs';
+import {planResolution} from './conflict-resolution.mjs';
 const prefix='assistant-task:';
 const canonical=v=>JSON.stringify(v,(_k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
 const same=(a,b)=>canonical(a)===canonical(b);
@@ -57,4 +58,23 @@ export async function reconcileTasks({state,revisions,baseline,crypto=globalThis
  index(items);
  const removed=new Set([...changes].filter(([,t])=>!t||t.done).map(([id])=>id));
  return {state:{...structuredClone(state),items,priorityIds:state.priorityIds.filter(id=>!removed.has(id))},baseline:accepted,conflicts};
+}
+
+// Pure merge proposal for independent task fields. A complete common ancestor
+// and matching task identities are mandatory; no timestamp-based winner.
+export async function planCompatibleTaskMerge({recordId,revisions,deviceId,crypto=globalThis.crypto}){
+ const graph=inspectRevisions(recordId,revisions);
+ if(graph.state!=='conflict'||graph.heads.some(r=>r.deleted))return null;
+ const mapped=revisions.map(r=>{
+  if(r.deleted)return r;
+  if(!validTask(r.value?.task))throw Error('Invalid remote task');
+  return {...r,value:r.value.task};
+ });
+ for(const r of mapped)if(!r.deleted&&await taskRecordId(r.value.id,crypto)!==recordId)throw Error('Invalid remote task identity');
+ const plan=planResolution(recordId,mapped);
+ if(plan.state!=='mergeable'||plan.deleted||!validTask(plan.value))return null;
+ const body={recordId,deviceId,parents:plan.parents,at:'1970-01-01T00:00:00Z',value:{task:plan.value}};
+ const revision=createRevision({...body,revisionId:'task-merge:'+await hash(body,crypto)});
+ if(new TextEncoder().encode(JSON.stringify(revision)).length+28>65536)throw Error('Task exceeds relay limit');
+ return revision;
 }
