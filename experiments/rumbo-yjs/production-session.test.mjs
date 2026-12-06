@@ -36,17 +36,22 @@ test('production composition preserves offline queue and transfers revision to s
  const opts={vaultId,baseUrl,fetcher,crypto,online:()=>online};
  let first=await openProductionSession({...opts,indexedDB:factoryA,identity:a});
  const revision={recordId:'task-1',revisionId:'a',deviceId:a.deviceId,parents:[],value:{text:'sample'},at:'2026-12-04T17:00:00Z'};
- await first.queue(revision);
+ const queued=await first.queue(revision);
+ assert.equal(await first.queue(revision),queued);
+ await assert.rejects(first.queue({...revision,value:{text:'collision'}}),/collision/);
  assert.equal((await first.tick()).state,'offline');assert.equal(networkCalls,0);
  await first.close();assert.equal(networkCalls,0);
  assert.throws(()=>first.tick(),/closed/);
  first=await openProductionSession({...opts,indexedDB:factoryA,identity:a});
+ assert.equal(await first.queue(revision),queued);
  const second=await openProductionSession({...opts,indexedDB:factoryB,identity:b});
  try{
   online=true;assert.equal((await first.tick()).state,'synced');
   assert.equal((await second.tick()).state,'synced');
   assert.deepEqual((await second.read()).revisions[0].value,revision.value);
   assert.equal(rows.length,1);
+  await first.queue(revision);
+  await first.tick();assert.equal(rows.length,1);
   assert.ok(!JSON.stringify(rows).includes('sample'));
   await assert.rejects(first.queue({...revision,deviceId:b.deviceId}),/Unexpected revision device/);
   await assert.rejects(first.queue({...revision,value:{text:'x'.repeat(66000)}}),/relay limit/);
