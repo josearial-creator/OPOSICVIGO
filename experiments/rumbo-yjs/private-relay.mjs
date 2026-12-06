@@ -2,8 +2,10 @@
 // Authorize and access ciphertext inside the same storage transaction.
 const enc=new TextEncoder();
 const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');
-export function createPrivateRelay({storage,vaultId,crypto=globalThis.crypto,clock=()=>Date.now()}){
+export function createPrivateRelay({storage,vaultId,crypto=globalThis.crypto,clock=()=>Date.now(),limits={maxRows:1000,maxBytes:8*1024*1024}}){
  if(typeof vaultId!=='string'||!/^[a-f0-9]{32}$/.test(vaultId))throw Error('Invalid vault');
+ if(!Number.isSafeInteger(limits.maxRows)||limits.maxRows<1||limits.maxRows>100000||!Number.isSafeInteger(limits.maxBytes)||limits.maxBytes<65536||limits.maxBytes>256*1024*1024)throw Error('Invalid relay capacity');
+ const {maxRows,maxBytes}=limits;
  const prefix='experimental-private-relay:'+vaultId+':';
  async function authorized(tx,hash){
   const sessions=await tx.get('experimental-sessions:'+vaultId)??[];
@@ -25,7 +27,7 @@ export function createPrivateRelay({storage,vaultId,crypto=globalThis.crypto,clo
     const previous=await tx.get(prefix+'id:'+id);
     if(previous!==undefined)return {id,seq:previous};
     const meta=await tx.get(prefix+'meta')??{seq:0,bytes:0};
-    if(meta.seq>=1000||meta.bytes+bytes.length>8*1024*1024)throw Error('Experimental quota reached');
+    if(meta.seq>=maxRows||meta.bytes+bytes.length>maxBytes)throw Error('Experimental quota reached');
     const seq=meta.seq+1;
     await tx.put(prefix+'row:'+seq,{id,seq,bytes});
     await tx.put(prefix+'id:'+id,seq);
