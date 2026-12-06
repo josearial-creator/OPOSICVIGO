@@ -20,3 +20,11 @@ test('draft format and absent sources preserve meaning',async()=>{
  assert.equal(await restorePrivateBlob(a),draft);
  assert.deepEqual(await capturePrivateBlobs({getItem:()=>null}),[]);
 });
+
+test('restored archive SHA-256 equals independently computed original digest',async()=>{
+ const {createHash}=await import('node:crypto');
+ const [archive]=await capturePrivateBlobs(storage);
+ const restored=await restorePrivateBlob(archive);
+ const digest=s=>createHash('sha256').update(s,'utf8').digest('hex');
+ assert.equal(digest(restored),digest(blob));assert.equal(archive.digest,digest(blob));
+});
