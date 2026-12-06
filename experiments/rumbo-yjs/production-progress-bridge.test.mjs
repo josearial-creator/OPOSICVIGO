@@ -23,3 +23,23 @@ test('preparation keeps independent observations and reference totals',async()=>
  const merged=await plan('prep',left.next,[...first.outgoing,...left.outgoing,...right.outgoing]);
  assert.deepEqual(merged.next.totals,{0:30});assert.equal(merged.conflicts.length,1);
 });
+
+test('replica receives favorites and notes without replacing local feed metadata',async()=>{
+ const state={records:[{id:'source'}],favorites:['exam-a'],notes:{'exam-a':'Fictional note'},lastSuccess:'source'};
+ const first=await plan('replica',state);
+ const remote=await plan('replica',{records:[{id:'destination'}],favorites:[],notes:{},lastSuccess:'destination'},first.outgoing,b);
+ assert.deepEqual(remote.next.notes,state.notes);assert.deepEqual(remote.next.favorites,state.favorites);
+ assert.deepEqual(remote.next.records,[{id:'destination'}]);assert.equal(remote.next.lastSuccess,'destination');
+ const removed=await plan('replica',{...first.next,favorites:[]},first.outgoing);
+ assert.equal(removed.outgoing.length,1);assert.equal(removed.outgoing[0].deleted,true);
+ const received=await plan('replica',remote.next,[...first.outgoing,...removed.outgoing],b);
+ assert.deepEqual(received.next.favorites,[]);assert.deepEqual(received.next.notes,state.notes);
+});
+test('replica concurrent note edits are not silently overwritten',async()=>{
+ const first=await plan('replica',{favorites:[],notes:{a:'initial'}});
+ const other=await plan('replica',{favorites:[],notes:{}},first.outgoing,b);
+ const left=await plan('replica',{...first.next,notes:{a:'left'}},first.outgoing);
+ const right=await plan('replica',{...other.next,notes:{a:'right'}},first.outgoing,b);
+ const result=await plan('replica',left.next,[...first.outgoing,...left.outgoing,...right.outgoing]);
+ assert.deepEqual(result.next.notes,{a:'left'});assert.equal(result.conflicts.length,1);
+});
