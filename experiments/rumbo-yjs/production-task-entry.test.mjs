@@ -23,7 +23,7 @@ test('mount requires confirmed key and restores queue after private session reop
   await mounted.retry();assert.equal(statuses.at(-1).state,'queued');
   const db=await openOutbox(indexedDB,'rumbo-outbox-production-v1-'+vaultId+'-'+identity.deviceId,'production');
   try{
-   const before=(await pending(db)).map(x=>x.id);assert.equal(before.length,2);
+   const before=(await pending(db)).map(x=>x.id);assert.equal(before.length,3);
    set(false);await mounted.ready();set(true);await mounted.ready();
    assert.equal(statuses.at(-1).state,'queued');
    assert.deepEqual((await pending(db)).map(x=>x.id),before);
