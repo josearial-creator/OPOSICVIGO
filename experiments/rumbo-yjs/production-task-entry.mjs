@@ -18,10 +18,8 @@ export function mountTaskCapture({win,doc,storage,indexedDB,legacySession,vaultI
    const session=await openProductionSession({indexedDB,identity,vaultId,baseUrl:'https://rumbo-private-sync.jose-arial.workers.dev',crypto:win.crypto,online:()=>false,fetcher:()=>{throw Error('Production network disabled');}});
    if(closed||at!==generation||!legacySession.available()){await session.close();return;}
    const bridge=attachTaskBridge({win,storage,session,deviceId:identity.deviceId,vaultId,legacySession,onStatus:report});
-   // The assistant store already has a dedicated task bridge. Archive the
-   // remaining stores here; assistant metadata/productivity still require
-   // separate record-level integration, avoiding duplicate task snapshots.
-   const archive=attachModuleArchive({win,storage,session,deviceId:identity.deviceId,legacySession,exclude:['rumbo-asistente-v1'],onStatus:s=>{if(s.blocked)report({state:'pending',reason:'module-archive'});}});
+   // Preserve non-task assistant fields separately; never apply archival snapshots to live state.
+   const archive=attachModuleArchive({win,storage,session,deviceId:identity.deviceId,legacySession,exclude:['rumbo-asistente-v1'],captureAssistantMetadata:true,onStatus:s=>{if(s.blocked)report({state:'pending',reason:'module-archive'});}});
    active={bridge,archive,session};
    await bridge.capture();await archive.capture();
   }).catch(()=>report({state:'pending',reason:'setup-or-storage'}));
