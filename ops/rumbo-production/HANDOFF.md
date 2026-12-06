@@ -1,5 +1,11 @@
 # Rumbo: entrega para finalización en Work
 
+## Continuación desde Chat · 6 de diciembre de 2026
+
+La cabecera de código comprobada en `rumbo-production-integration` es `8171d630fbf78c71e6b6a31ba3984f01d6f4afc9`. La ejecución por push de **Rumbo migration validation** terminó correctamente. [Ejecución 75](https://github.com/josearial-creator/OPOSICVIGO/actions/runs/47655664796).
+
+El commit que añade esta nota acredita la escritura en la rama mediante la conexión de GitHub utilizada para leer el código y consultar Actions. Para continuar desde Chat, abrir esta rama en su cabecera actual y revisar cómo se utiliza `production-private-archive.mjs` en la interfaz real, tomando como referencia `production-private-archive.test.mjs`. Después, retomar las conexiones de módulos aún pendientes del punto 2. La ejecución citada corresponde al commit de código anterior a esta nota.
+
 ## Punto de partida
 Rama rumbo-production-integration. Usar su HEAD actualizado, no el checkout antiguo de Ubuntu. CI completa aprobada en ejecución 47645326233. El Worker independiente rumbo-private-sync fue desplegado el 6 de diciembre de 2026 con versión inicial d3455c86-262c-4bad-98ce-75c982f4b0bd y última versión de secretos 5ab68bd4-3888-4ebe-834a-7ce706f23146 según salida Wrangler aportada por el propietario. Sigue desactivado, workers_dev=false, sin rutas públicas. No repetir creación ni secretos si siguen presentes. Backend rumbo-entrenador y Vercel siguen siendo autoridades existentes; no retirarlos.
 
