@@ -59,3 +59,21 @@ test('server enrollment challenge expires and cannot be reused',async()=>{
  const results=await Promise.all([handle(req('/private/admin/enroll','POST',adminSecret,p2)),handle(req('/private/admin/enroll','POST',adminSecret,p2))]);
  assert.deepEqual(results.map(x=>x.status).sort(),[201,401]);
 });
+
+test('HTTP capacity forwards quota, preserves existing data and permits retry',async()=>{
+ const handle=createPrivateHttp({storage:storage(),vaultId,adminSecret,crypto,enabled:true,limits:{maxRows:1,maxBytes:65536}});
+ const identity=await createDeviceIdentity(crypto);
+ const c=await (await handle(req('/private/admin/enrollment-challenge','POST',adminSecret,{deviceId:identity.deviceId}))).json();
+ const proof={challenge:c,publicJwk:identity.publicJwk,signature:hex(await signDeviceChallenge({identity,challenge:c,crypto}))};
+ assert.equal((await handle(req('/private/admin/enroll','POST',adminSecret,proof))).status,201);
+ const challenge=await (await handle(req('/private/challenge','POST','',{deviceId:identity.deviceId}))).json();
+ const login=await handle(req('/private/login','POST','',{challenge,signature:hex(await signDeviceChallenge({identity,challenge,crypto}))}));
+ assert.equal(login.status,200);
+ const {token}=await login.json(),a=new Uint8Array(32).fill(1),b=new Uint8Array(32).fill(2);
+ const first=await handle(req('/private/updates','POST',token,a));assert.equal(first.status,200);
+ const receipt=await first.json();
+ assert.equal((await handle(req('/private/updates','POST',token,b))).status,507);
+ const retry=await handle(req('/private/updates','POST',token,a));assert.equal(retry.status,200);assert.deepEqual(await retry.json(),receipt);
+ const page=await (await handle(req('/private/updates','GET',token))).json();
+ assert.equal(page.cursor,1);assert.deepEqual(Buffer.from(page.updates[0].envelope,'base64'),Buffer.from(a));
+});
