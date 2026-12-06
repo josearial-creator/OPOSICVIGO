@@ -76,9 +76,18 @@ function saveEvent(event){
   if(localStorage.getItem(key)!==null)return false;
   const raw=JSON.stringify(event);
   localStorage.setItem(key,raw);
-  return localStorage.getItem(key)===raw;
+  if(localStorage.getItem(key)!==raw)return false;
+  window.dispatchEvent(new Event('rumbo:practice-saved'));return true;
  }catch{return false;}
 }
+window.RumboPracticeSync=Object.freeze({receive(incoming,stillValid){
+ if(!Array.isArray(incoming)||!incoming.every(validEvent)||new Set(incoming.map(e=>e.id)).size!==incoming.length||!stillValid())return false;
+ try{
+  for(const e of incoming){const old=localStorage.getItem(prefix+e.id);if(old!==null&&Object.keys({...JSON.parse(old),...e}).some(k=>JSON.stringify(JSON.parse(old)[k])!==JSON.stringify(e[k])))return false;}
+  for(const e of incoming){if(localStorage.getItem(prefix+e.id)===null&&!saveEvent(e))return false;}
+  refresh();return true;
+ }catch{return false;}
+}});
 function atText(iso){return new Date(iso).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short'});}
 function sameDay(iso){return new Date(iso).toLocaleDateString('es-ES')===new Date().toLocaleDateString('es-ES');}
 function message(id,text){const el=$(id);if(el)el.textContent=text;}
