@@ -13,6 +13,11 @@ export function createEncryptedPrivateTransport({client,store,key,crypto=globalT
    if(ack?.id!==id||!Number.isSafeInteger(ack.seq)||ack.seq<1)throw Error('Invalid acknowledgement');
    return {id,seq:ack.seq};
   },
+  async verifyReceipt(receipt,state){
+   if(!Number.isSafeInteger(receipt?.seq)||receipt.seq<1||receipt.seq>state.cursor)return false;
+   const {revision}=await openRevision(new Uint8Array(receipt.bytes),receipt.id,key,crypto);
+   return state.revisions.some(r=>r.revisionId===revision.revisionId&&JSON.stringify(r)===JSON.stringify(revision));
+  },
   async pull({maxPages=10}={}){
    if(!Number.isInteger(maxPages)||maxPages<1||maxPages>50)throw Error('Invalid page budget');
    let last;
