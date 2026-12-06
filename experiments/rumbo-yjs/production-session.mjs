@@ -50,7 +50,7 @@ export async function openProductionSession({indexedDB,identity,vaultId,baseUrl,
   tick(){assertOpen();return coordinator.tick();},
   async read(){assertOpen();return store.read();},
   async readWithQueued(){
-   assertOpen();await queueChain;
+   assertOpen();await queueChain.catch(()=>{});
    const local=await store.read(),all=new Map(local.revisions.map(r=>[r.revisionId,r]));
    for(const entry of [...await pending(outbox),...await confirmed(outbox)]){
     const {revision}=await openRevision(entry.bytes,entry.id,saved.key,crypto,'production');
