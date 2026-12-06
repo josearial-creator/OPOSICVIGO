@@ -1,0 +1,20 @@
+name = "rumbo-private-sync"
+main = "private-production-worker.mjs"
+compatibility_date = "2026-12-03"
+workers_dev = false
+preview_urls = false
+
+# Deliberately disabled until real migration evidence and authorized deployment.
+# PRIVATE_ADMIN_SECRET and PRIVATE_VAULT_ID must be configured independently.
+[vars]
+PRIVATE_ENABLED = "disabled"
+PRIVATE_RELEASE_APPROVED = "false"
+PRIVATE_ORIGIN = "https://rumbo-moderno-pruebas.pages.dev"
+
+[[durable_objects.bindings]]
+name = "PRIVATE_RELAY"
+class_name = "RumboPrivateProductionRelay"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RumboPrivateProductionRelay"]
