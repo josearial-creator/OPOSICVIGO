@@ -1,3 +1,5 @@
+import {createBrowserKeyStore} from './browser-key-store.mjs';
+import {transferKey,keyFingerprint} from './private-transfer.mjs';
 import {openProductionSession} from './production-session.mjs';
 import {openBrowserIdentity} from './browser-device.mjs';
 import {attachTaskBridge} from './production-task-bridge.mjs';
@@ -23,19 +25,66 @@ export function mountTaskCapture({win,doc,storage,indexedDB,legacySession,vaultI
  void transition();
  return {ready:()=>chain,retry:()=>active?.bridge.capture()??transition(),async close(){closed=true;unsubscribe();await transition();}};
 }
-// Actual candidate interface: no automatic provisioning and no secrets in configuration.
+// Local provisioning only. A configured vault cannot be silently replaced.
+export async function provisionTaskDevice({indexedDB,crypto,legacySession,vaultId,code,confirmation}){
+ if(!legacySession.available())throw Error('Private session required');
+ if(code!==confirmation||!/^R1-[a-f0-9]{64}$/.test(code)||! /^[a-f0-9]{32}$/.test(vaultId))throw Error('Invalid recovery confirmation');
+ const identity=await openBrowserIdentity(indexedDB,vaultId,crypto,'production');
+ const store=createBrowserKeyStore(indexedDB,vaultId,identity.deviceId,'production');
+ const fingerprint=await keyFingerprint(code,vaultId,crypto,'production');
+ const existing=await store.load();
+ if(existing){
+  if(!existing.confirmed||existing.fingerprint!==fingerprint)throw Error('Existing key preserved');
+  return {fingerprint};
+ }
+ const key=await transferKey(code,vaultId,crypto,'production');
+ if(!legacySession.available())throw Error('Private session closed');
+ await store.initialize({key,fingerprint,confirmed:true});
+ return {fingerprint};
+}
 export function mountTaskPanel(win,doc){
  const root=doc.getElementById('copias-rumbo'),legacySession=win.RumboSession;
- if(!root||!legacySession)return;
- const panel=doc.createElement('section'),title=doc.createElement('h3'),status=doc.createElement('p');
+ if(!root||!legacySession||root.querySelector('#rumbo-task-binding'))return;
+ const panel=doc.createElement('section');panel.id='rumbo-task-binding';
+ const title=doc.createElement('h3'),status=doc.createElement('p'),form=doc.createElement('form');
  title.textContent='Sincronización de tareas';status.setAttribute('role','status');
- status.textContent='Migración pendiente. El almacenamiento original sigue activo.';
- panel.append(title,status);root.append(panel);
- // Vault configuration must be supplied by an authorized local provisioning step.
- const vaultId=doc.documentElement.dataset.rumboProductionVault;
- if(!vaultId)return;
+ status.textContent='Vinculación local pendiente. Envío al servidor desactivado.';
+ function field(label,type,max){
+  const l=doc.createElement('label'),i=doc.createElement('input');
+  l.textContent=label;i.type=type;i.maxLength=max;i.required=true;i.autocomplete='off';i.spellcheck=false;l.append(i);form.append(l);return i;
+ }
+ const vault=field('Identificador del almacén privado','text',32);
+ const code=field('Código de recuperación','password',67);
+ const repeat=field('Confirmar código de recuperación','password',67);
+ const submit=doc.createElement('button');submit.type='submit';submit.className='button secondary';submit.textContent='Vincular localmente';
+ form.append(submit);panel.append(title,status,form);root.append(panel);
+ const configKey='rumbo-production-local-vault-v1';
+ let configured=null,mounted=null,busy=false;
  const messages={queued:'Captura cifrada en cola local. Envío desactivado.',pending:'Captura pendiente. Original conservado.',empty:'No hay tareas guardadas.'};
- try{mountTaskCapture({win,doc,storage:win.localStorage,indexedDB:win.indexedDB,legacySession,vaultId,onStatus:s=>{status.textContent=messages[s.state]??'Migración pendiente.';}});}
- catch{status.textContent='Configuración pendiente. Original conservado.';}
+ function mount(id){
+  if(mounted)return;
+  configured=id;vault.value=id;vault.readOnly=true;
+  mounted=mountTaskCapture({win,doc,storage:win.localStorage,indexedDB:win.indexedDB,legacySession,vaultId:id,onStatus:s=>{status.textContent=messages[s.state]??'Migración pendiente.';}});
+ }
+ function refresh(){submit.disabled=busy||!legacySession.available();if(!legacySession.available()){code.value='';repeat.value='';}}
+ legacySession.subscribe(refresh);refresh();
+ try{const id=win.localStorage.getItem(configKey);if(id){if(!/^[a-f0-9]{32}$/.test(id))throw Error('Invalid configuration');mount(id);}}
+ catch{status.textContent='Configuración no disponible. Original conservado.';}
+ form.addEventListener('submit',async e=>{
+  e.preventDefault();if(busy||!legacySession.available())return;
+  const id=vault.value.trim(),secret=code.value,confirmation=repeat.value;
+  code.value='';repeat.value='';busy=true;refresh();
+  try{
+   if(configured&&configured!==id)throw Error('Existing configuration preserved');
+   const previous=win.localStorage.getItem(configKey);
+   if(previous&&previous!==id)throw Error('Existing configuration preserved');
+   await provisionTaskDevice({indexedDB:win.indexedDB,crypto:win.crypto,legacySession,vaultId:id,code:secret,confirmation});
+   if(!legacySession.available())throw Error('Private session closed');
+   const current=win.localStorage.getItem(configKey);
+   if(current&&current!==id)throw Error('Existing configuration preserved');
+   win.localStorage.setItem(configKey,id);mount(id);await mounted.retry();
+  }catch{status.textContent='No se pudo vincular. Comprueba los datos; la clave y el original existentes se conservan.';}
+  finally{busy=false;refresh();}
+ });
 }
 if(typeof window!=='undefined')mountTaskPanel(window,document);
