@@ -53,7 +53,7 @@ try{
  await real.getByText('Captura cifrada en cola local. Envío desactivado.',{exact:true}).waitFor();
  await real.locator('#assistant-capture input[name=text]').fill('Tarea ficticia de integración');
  await real.locator('#assistant-capture button').click();
- await real.waitForFunction(()=>{const s=JSON.parse(localStorage.getItem('rumbo-asistente-v1'));return s?.items?.length===1&&s.privateTaskSync?.heads?.length===1;});
+ await real.waitForFunction(()=>{const s=JSON.parse(localStorage.getItem('rumbo-asistente-v1'));return s?.items?.length===1&&s.privateTaskSync?.heads?.length===1&&s.privateSessionSync?.heads?.length===0;});
  const before=await saved(),head=before.privateTaskSync.heads[0].revisionId;
  await real.reload();
  await real.getByText('Captura cifrada en cola local. Envío desactivado.',{exact:true}).waitFor();
@@ -69,6 +69,17 @@ try{
  await real.waitForFunction(old=>{const s=JSON.parse(localStorage.getItem('rumbo-asistente-v1'));return s.items[0]?.nextStep==='Siguiente paso ficticio'&&s.privateTaskSync?.heads?.[0]?.revisionId!==old;},head);
  const edited=await saved();assert.equal(edited.privateTaskSync.heads[0].recordId,before.privateTaskSync.heads[0].recordId);
  assert.deepEqual(edited.sessions,before.sessions);assert.deepEqual(realExternal,[]);assert.deepEqual(errors,[]);
+ await real.locator('#assistant-manual [name=title]').fill('Sesion ficticia');
+ await real.locator('#assistant-manual [name=area]').selectOption('Estudio y oposiciones');
+ await real.locator('#assistant-manual [name=mins]').fill('5');
+ await real.locator('#assistant-manual button').click();
+ await real.waitForFunction(()=>{const s=JSON.parse(localStorage.getItem('rumbo-asistente-v1'));return s.sessions?.length===1&&s.privateSessionSync?.heads?.length===1;});
+ const withSession=await saved();
+ assert.deepEqual(withSession.items,edited.items);
+ assert.equal(withSession.timer,edited.timer);
+ await real.reload();
+ await real.getByText('Captura cifrada en cola local. Envío desactivado.',{exact:true}).waitFor();
+ assert.deepEqual(await saved(),withSession);
  await real.evaluate(()=>{window.orgSaved=[];window.addEventListener('rumbo:organization-saved',()=>window.orgSaved.push(JSON.parse(localStorage.getItem('rumbo-organizacion-v1'))));});
  await real.locator('#org-daily-review summary').click();
  await real.locator('#org-review-form [name=achieved]').fill('Revision ficticia');
