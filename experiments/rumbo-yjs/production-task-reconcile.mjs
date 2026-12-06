@@ -74,7 +74,7 @@ export async function planCompatibleTaskMerge({recordId,revisions,deviceId,crypt
  const plan=planResolution(recordId,mapped);
  if(plan.state!=='mergeable'||plan.deleted||!validTask(plan.value))return null;
  const body={recordId,deviceId,parents:plan.parents,at:'1970-01-01T00:00:00Z',value:{task:plan.value}};
- const revision=createRevision({...body,revisionId:'task-merge:'+await hash(body,crypto)});
+ const revision=createRevision({...body,revisionId:'task:'+await hash(body,crypto)});
  if(new TextEncoder().encode(JSON.stringify(revision)).length+28>65536)throw Error('Task exceeds relay limit');
  return revision;
 }
