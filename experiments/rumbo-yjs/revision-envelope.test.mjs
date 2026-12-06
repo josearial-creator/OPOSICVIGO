@@ -30,3 +30,11 @@ test('rejects extractable keys and oversized payloads',async()=>{
  await assert.rejects(sealRevision(revision,k,crypto),/nonextractable/);
  await assert.rejects(sealRevision({...revision,value:{text:'x'.repeat(262144)}},await key(),crypto),/limit/);
 });
+
+test('production and laboratory envelopes are cryptographically separated',async()=>{
+ const k=await key(),a=await sealRevision(revision,k,crypto,'production'),b=await sealRevision(revision,k,crypto);
+ assert.deepEqual((await openRevision(a.bytes,a.id,k,crypto,'production')).revision,createRevision(revision));
+ await assert.rejects(openRevision(a.bytes,a.id,k,crypto));
+ await assert.rejects(openRevision(b.bytes,b.id,k,crypto,'production'));
+ await assert.rejects(sealRevision(revision,k,crypto,'invalid'),/Invalid envelope mode/);
+});
