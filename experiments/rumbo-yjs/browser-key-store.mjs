@@ -22,6 +22,8 @@ export function createBrowserKeyStore(indexedDB,vaultId,deviceId,mode='synthetic
  return {
   async load(){const value=await transaction('readonly',s=>s.get(id));return value===undefined?null:validate(value);},
   async save(value){const row=validate(value);await transaction('readwrite',s=>s.put(row,id));},
+  // Atomic create-only operation: a competing tab cannot overwrite a key.
+  async initialize(value){const row=validate(value);await transaction('readwrite',s=>s.add(row,id));},
   async remove(){await transaction('readwrite',s=>s.delete(id));}
  };
 }
