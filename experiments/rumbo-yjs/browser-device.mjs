@@ -1,11 +1,13 @@
 import {createDeviceIdentity} from './device-identity.mjs';
-// Synthetic browser identity only. No admin credentials or bearer tokens stored.
-export async function openBrowserIdentity(indexedDB,vaultId,crypto=globalThis.crypto){
+// Separate persistent browser identity for each environment. No admin credentials or bearer tokens stored.
+export async function openBrowserIdentity(indexedDB,vaultId,crypto=globalThis.crypto,mode='synthetic'){
+ if(!['synthetic','production'].includes(mode))throw Error('Invalid identity mode');
+ if(mode==='production'&&vaultId==='2f00d20f3309469b805214137f9fead8')throw Error('Laboratory vault forbidden');
  if(typeof vaultId!=='string'||!/^[a-f0-9]{32}$/.test(vaultId))throw Error('Invalid vault');
  const db=await new Promise((resolve,reject)=>{
-  const req=indexedDB.open('rumbo-private-synthetic-identity-v1',1);
+  const req=indexedDB.open('rumbo-private-'+mode+'-identity-v1',1);
   req.onupgradeneeded=()=>req.result.createObjectStore('devices');
-  req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+  req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);req.onblocked=()=>reject(Error('Identity store blocked'));
  });
  try{
   const existing=await new Promise((resolve,reject)=>{
