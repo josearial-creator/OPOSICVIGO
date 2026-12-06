@@ -43,6 +43,16 @@
  window.addEventListener('rumbo:activity-parked',()=>{if(!locked&&C.date()===renderedDay&&!(day().counts.stop||0))commit(C.add(state,C.date(),'stop'),'Actividad aparcada: has practicado detenerte.');});
  window.addEventListener('storage',e=>{if(e.key===KEY){locked=true;render();message('El progreso cambió en otra pestaña. Recarga antes de registrar.');}});
  const refresh=()=>{if(C.date()!==renderedDay)render(true);};window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);setInterval(refresh,30000);
+ window.RumboPathSync=Object.freeze({read:()=>structuredClone(state),apply(expected,next){
+  if(locked||raw!==expected||localStorage.getItem(KEY)!==expected||!C.valid(next))return false;
+  const cp=next.privatePathSync?.days;
+  if(!cp||!/^[a-f0-9]{32}:[a-f0-9]{64}$/.test(cp.scope)||!Array.isArray(cp.heads)||cp.heads.length>10000||cp.heads.some(h=>!h||!/^path-days:[a-f0-9]{64}$/.test(h.recordId)||!/^path-rev-days:[a-f0-9]{64}$/.test(h.revisionId))||new Set(cp.heads.map(h=>h.recordId)).size!==cp.heads.length)return false;
+  const changed=JSON.stringify(next.days)!==JSON.stringify(state.days);
+  if(changed&&fields.some((f,i)=>f.value!==(day().plan[i]||'')))return false;
+  const candidate={...state,days:structuredClone(next.days),privatePathSync:structuredClone(next.privatePathSync)};
+  try{const serialized=JSON.stringify(candidate);if(localStorage.getItem(KEY)!==expected)return false;localStorage.setItem(KEY,serialized);raw=serialized;state=candidate;}catch{return false;}
+  if(changed)render(true);return true;
+ }});
  render(true);if(locked)message('El progreso existente no es compatible. No se modificará.');
 })((function core(){
  const actions=[['plan','Planificar la mañana',10,1],['start','Empezar mi prioridad',10,1],['study','Completar un bloque de estudio',10,3],['stop','Detenerme a tiempo',20,2],['return','Retomar mi prioridad',20,2],['meal','Comer a la hora prevista',10,1],['exercise','Ejercicio o movimiento previsto',15,1],['family','Tiempo de calidad con mi familia',15,1],['rest','Descanso consciente',10,1]];
