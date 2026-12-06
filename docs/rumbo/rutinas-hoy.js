@@ -43,7 +43,7 @@ function writeDay(transform){
  try{
   if(localStorage.getItem(KEY)!==savedRaw)throw Error('Otra pestaña cambió las rutinas. Recarga antes de guardar para evitar pérdidas.');
   const day=localDay(),nextDay=transform(getDay());
-  const next={version:1,days:{...state.days,[day]:nextDay}};
+  const next={...state,version:1,days:{...state.days,[day]:nextDay}};
   if(!validStore(next))throw Error('El registro supera el límite seguro de almacenamiento.');
   const raw=JSON.stringify(next);
   localStorage.setItem(KEY,raw);
@@ -102,5 +102,16 @@ window.addEventListener('rumbo:assistant-changed',renderFocus);
 window.addEventListener('storage',e=>{if(e.key===KEY)message('Las rutinas han cambiado en otra pestaña. Recarga antes de editar.');if(e.key==='rumbo-asistente-v1')renderFocus();});
 if(locked){start.disabled=true;message('Existe un registro incompatible. No se modificará ni borrará automáticamente.');}
 render();
-window.RumboTodayRoutines=Object.freeze({snapshot:()=>({day:localDay(),routines:[...getDay().routines],pauses:getDay().pauses.length,locked})});
+window.RumboTodayRoutines=Object.freeze({getStore:()=>structuredClone(state),
+ applySyncedRoutines(expectedRaw,next){
+  if(locked||savedRaw!==expectedRaw||localStorage.getItem(KEY)!==expectedRaw||expectedRaw!==null&&JSON.stringify(state)!==expectedRaw||!validStore(next))return false;
+  if(expectedRaw===null&&Object.keys(state.days).length)return false;
+  const cp=next.privateRoutineSync;
+  if(!cp||!/^[a-f0-9]{32}:[a-f0-9]{64}$/.test(cp.scope)||!Array.isArray(cp.heads)||cp.heads.length>730||cp.heads.some(h=>!h||!/^routine-day:[a-f0-9]{64}$/.test(h.recordId)||!/^routine:[a-f0-9]{64}$/.test(h.revisionId))||new Set(cp.heads.map(h=>h.recordId)).size!==cp.heads.length)return false;
+  const changed=JSON.stringify(next.days)!==JSON.stringify(state.days);
+  if(changed&&deadline)return false;
+  const candidate={...state,days:structuredClone(next.days),privateRoutineSync:structuredClone(cp)};
+  try{const raw=JSON.stringify(candidate);if(localStorage.getItem(KEY)!==expectedRaw)return false;localStorage.setItem(KEY,raw);savedRaw=raw;state=candidate;}catch{return false;}
+  if(changed)render();return true;
+ },snapshot:()=>({day:localDay(),routines:[...getDay().routines],pauses:getDay().pauses.length,locked})});
 })();
