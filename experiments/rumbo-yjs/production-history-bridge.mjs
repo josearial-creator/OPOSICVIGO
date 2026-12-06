@@ -3,8 +3,8 @@ const key='rumbo-historial-importado-v1',prefix='history-entry:';
 const canonical=v=>JSON.stringify(v,(_k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
 const hash=async(v,crypto)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonical(v)))),b=>b.toString(16).padStart(2,'0')).join('');
 const valid=e=>e&&['reflection','situation','quick'].includes(e.kind)&&typeof e.id==='string'&&e.id.length>0&&e.id.length<=260&&typeof e.date==='string'&&typeof e.title==='string'&&e.payload&&typeof e.payload==='object'&&!Array.isArray(e.payload);
-export async function planHistory({entries,revisions,deviceId,crypto=globalThis.crypto}){
- if(!Array.isArray(entries)||entries.length>5000||!entries.every(valid)||new Set(entries.map(e=>e.id)).size!==entries.length)throw Error('Invalid history');
+export async function planImmutableRecords({entries,revisions,deviceId,crypto=globalThis.crypto,valid,prefix,revisionPrefix,limit}){
+ if(!Array.isArray(entries)||entries.length>limit||!entries.every(valid)||new Set(entries.map(e=>e.id)).size!==entries.length)throw Error('Invalid history');
  const local=new Map(),groups=new Map(),outgoing=[],incoming=[],conflicts=[];
  const recordId=async id=>prefix+await hash(id,crypto);
  for(const e of entries)local.set(await recordId(e.id),e);
@@ -25,14 +25,15 @@ export async function planHistory({entries,revisions,deviceId,crypto=globalThis.
   if(!entry&&remote){incoming.push(remote);continue;}
   if(entry&&!remote){
    const body={recordId:id,deviceId,at:'1970-01-01T00:00:00Z',value:{entry}};
-   const revision=createRevision({...body,revisionId:'history:'+await hash(body,crypto)});
+   const revision=createRevision({...body,revisionId:revisionPrefix+await hash(body,crypto)});
    if(new TextEncoder().encode(JSON.stringify(revision)).length+28>65536){conflicts.push(id);continue;}
    outgoing.push(revision);
   }
  }
- if(entries.length+incoming.length>5000)throw Error('History limit');
+ if(entries.length+incoming.length>limit)throw Error('History limit');
  return {outgoing,incoming,conflicts};
 }
+export function planHistory(args){return planImmutableRecords({...args,valid,prefix,revisionPrefix:'history:',limit:5000});}
 export function attachHistoryBridge({win,storage,session,deviceId,legacySession,onStatus=()=>{}}){
  let chain=Promise.resolve(),closed=false;
  const report=s=>{try{onStatus(s);}catch{}return s;};
