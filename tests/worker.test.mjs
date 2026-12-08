@@ -21,3 +21,23 @@ test('CORS permite solo la lista explícita de orígenes',async()=>{
  assert.equal(r.headers.get('Access-Control-Allow-Origin'),'https://oposicvigo.vercel.app');
  assert.equal((await worker.fetch(request('https://oposicvigo.vercel.app.evil.test'),config)).status,403);
 });
+
+test('Rumbo validation alias permits preflight but never bypasses private authentication',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const toml=await readFile(new URL('../rumbo-worker/wrangler.toml',import.meta.url),'utf8');
+ const allowed=toml.match(/^ALLOWED_ORIGIN = "([^"\n]+)"$/m)?.[1];
+ assert.ok(allowed);
+ const origin='https://rumbo-validacion-final.rumbo-moderno-pruebas.pages.dev';
+ const config={ALLOWED_ORIGIN:allowed,RUMBO_ACCESS_TOKEN:token};
+ for(const route of ['/notes','/training','/calendar/events','/anytype/tasks']){
+  const url='https://worker.test'+route;
+  const pre=await worker.fetch(new Request(url,{method:'OPTIONS',headers:{Origin:origin,'Access-Control-Request-Method':'GET','Access-Control-Request-Headers':'authorization,content-type'}}),config);
+  assert.equal(pre.status,204);assert.equal(pre.headers.get('Access-Control-Allow-Origin'),origin);
+  assert.match(pre.headers.get('Access-Control-Allow-Headers'),/Authorization/i);
+  const denied=await worker.fetch(new Request(url,{headers:{Origin:origin}}),config);
+  assert.equal(denied.status,401);
+  assert.equal(denied.headers.get('Access-Control-Allow-Origin'),origin);
+  const foreign=await worker.fetch(new Request(url,{method:'OPTIONS',headers:{Origin:origin+'.invalid'}}),config);
+  assert.equal(foreign.status,403);assert.equal(foreign.headers.get('Access-Control-Allow-Origin'),null);
+ }
+});
