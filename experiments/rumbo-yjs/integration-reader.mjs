@@ -5,11 +5,11 @@ const routes=new Map([
  ['/private/integrations/anytype',['/anytype/tasks','tareas']]
 ]);
 const reply=(status,data)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
-export function createIntegrationReader({sessions,legacyPassword,origin,fetcher=globalThis.fetch,enabled=false}){
+export function createIntegrationReader({sessions,readToken,origin,fetcher=globalThis.fetch,enabled=false}){
  return async function read(request){
   const url=new URL(request.url),route=routes.get(url.pathname);
   if(!route)return reply(404,{error:'Not found'});
-  if(!enabled||typeof legacyPassword!=='string'||!legacyPassword||legacyPassword.length>4096)return reply(503,{error:'Unavailable'});
+  if(!enabled||typeof readToken!=='string'||!/^[a-f0-9]{64}$/.test(readToken))return reply(503,{error:'Unavailable'});
   if(request.headers.get('Origin')!==origin)return reply(403,{error:'Origin not allowed'});
   if(request.method!=='GET')return reply(405,{error:'Method not allowed'});
   if(url.search)return reply(400,{error:'Query not allowed'});
@@ -17,8 +17,7 @@ export function createIntegrationReader({sessions,legacyPassword,origin,fetcher=
   if(!/^Bearer [a-f0-9]{64}$/.test(header))return reply(401,{error:'Unauthorized'});
   try{await sessions.authorize(header.slice(7));}catch{return reply(401,{error:'Unauthorized'});}
   try{
-   const passwordBytes=new TextEncoder().encode(legacyPassword);
-   const auth='Rumbo '+btoa(String.fromCharCode(...passwordBytes));
+   const auth='Bearer '+readToken;
    const res=await fetcher(upstream+route[0],{method:'GET',headers:{Authorization:auth,Origin:origin,Accept:'application/json'},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000)});
    if(!res.ok)return reply(502,{error:'Integration unavailable'});
    if(!res.body)return reply(502,{error:'Invalid integration response'});
