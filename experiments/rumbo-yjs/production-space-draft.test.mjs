@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {planSpaceDraft} from './production-space-draft.mjs';
+import {sealRevision,openRevision} from './revision-envelope.mjs';
+const deviceId='a'.repeat(64),other='b'.repeat(64),draft={text:'Borrador ficticio de ensayo',dirty:true,editing:null,create:null};
+const empty={text:'',dirty:false,editing:null,create:null};
+test('Device-scoped encrypted drafts restore exactly without duplicating or overwriting other devices',async()=>{
+ const p=planSpaceDraft({draft,revisions:[],deviceId});
+ const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+ const envelope=await sealRevision(p.outgoing,key,crypto,'production');
+ assert.ok(!new TextDecoder().decode(envelope.bytes).includes(draft.text));
+ const restored=(await openRevision(envelope.bytes,envelope.id,key,crypto,'production')).revision;
+ assert.deepEqual(planSpaceDraft({draft:null,revisions:[restored],deviceId}).restore,draft);
+ assert.equal(planSpaceDraft({draft:null,revisions:[restored],deviceId:other}).restore,null);
+ assert.equal(planSpaceDraft({draft,revisions:[restored],deviceId}).outgoing,null);
+ const q=planSpaceDraft({draft:empty,revisions:[restored],deviceId});
+ assert.deepEqual(q.outgoing.parents,[restored.revisionId]);
+ assert.deepEqual(planSpaceDraft({draft:null,revisions:[restored,q.outgoing],deviceId}).restore,empty);
+ assert.equal(planSpaceDraft({draft:empty,revisions:[],deviceId}).outgoing,null);
+ const conflict=planSpaceDraft({draft:{...draft,text:'Otra versión'},revisions:[restored],deviceId});
+ assert.throws(()=>planSpaceDraft({draft:null,revisions:[restored,q.outgoing,conflict.outgoing],deviceId}));
+ assert.throws(()=>planSpaceDraft({draft:{...draft,text:'a'.repeat(10001)},revisions:[],deviceId}));
+ assert.throws(()=>planSpaceDraft({draft:null,revisions:[{...restored,deviceId:other}],deviceId}));
+});
