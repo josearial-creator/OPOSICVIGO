@@ -64,3 +64,18 @@ assert.equal(response.headers.get('access-control-allow-origin'),origin);
 assert.deepEqual(await response.json(),{captured_at:capturedAt,events:[{id:event.source_event_id,title:event.title,start:event.start,end:event.end,all_day:event.all_day}]});
 assert.equal((await (await get()).json()).total,2);
 console.log('Private read-only calendar endpoint passes');
+
+const integrationToken='d'.repeat(64);
+env.RUMBO_INTEGRATION_READ_TOKEN=integrationToken;
+assert.equal((await readAgenda(integrationToken)).status,200);
+assert.equal((await worker.fetch(new Request(url,{headers:{Origin:origin,Authorization:'Bearer '+integrationToken}}),env)).status,200);
+assert.equal((await readAgenda(integrationToken,'https://unauthorized.invalid')).status,403);
+assert.equal((await readAgenda(integrationToken,origin,'DELETE')).status,401);
+assert.equal((await post(integrationToken,task)).status,401);
+assert.equal((await calendarPost(integrationToken,[event])).status,401);
+for(const path of ['/notes','/history','/training','/favorites','/modules','/evolution']){
+ assert.equal((await worker.fetch(new Request('https://worker.test'+path,{headers:{Origin:origin,Authorization:'Bearer '+integrationToken}}),env)).status,401);
+}
+delete env.RUMBO_INTEGRATION_READ_TOKEN;
+assert.equal((await readAgenda(integrationToken)).status,401);
+console.log('Scoped read-only integration credential passes');
