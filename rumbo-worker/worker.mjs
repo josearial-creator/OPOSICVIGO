@@ -30,6 +30,13 @@ export default {async fetch(request,env){
  const route=new URL(request.url).pathname;
  if(route!=='/calendar/events'&&route!=='/anytype/tasks'&&route!=='/chat'&&!route.startsWith('/notes')&&!route.startsWith('/training')&&!route.startsWith('/history')&&!route.startsWith('/evolution')&&!route.startsWith('/modules')&&!route.startsWith('/favorites')&&route!=='/rumbo-assistant')return reply(404,{error:'Ruta no disponible'});
  if(route==='/chat'&&request.method!=='POST')return reply(404,{error:'Ruta no disponible'});
+ // Separate service credential: only these two exact GET routes, never private archives.
+ const readToken=env.RUMBO_INTEGRATION_READ_TOKEN;
+ const integrationAuth=request.headers.get('Authorization')||'';
+ if(request.method==='GET'&&(route==='/calendar/events'||route==='/anytype/tasks')&&typeof readToken==='string'&&/^[a-f0-9]{64}$/.test(readToken)&&/^Bearer [a-f0-9]{64}$/.test(integrationAuth)&&await equalSecret(integrationAuth.slice(7),readToken)){
+  if(route==='/calendar/events')return readCalendar(request,env,reply);
+  try{return await anytypeApi(request,env,reply);}catch{return reply(503,{error:'No se pudo consultar la sincronización'});}
+ }
  if(!env.RUMBO_ACCESS_TOKEN||env.RUMBO_ACCESS_TOKEN.length<32)return reply(503,{error:'Autenticación no configurada'});
  if(route==='/chat'&&(env.FREE_TIER_CONFIRMED!=='true'||!env.GEMINI_API_KEY))return reply(503,{error:'Servicio sin configurar. Se requiere confirmar proyecto Gemini sin facturación y Workers Free.'});
  const auth=request.headers.get('Authorization')||'';
