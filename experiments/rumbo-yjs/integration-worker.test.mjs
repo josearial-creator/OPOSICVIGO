@@ -17,9 +17,15 @@ test('actual private HTTP and guard: enrolled session reads only scoped integrat
  for(const [request,code] of [[req(calendar),401],[req(calendar,'GET',adminSecret),401],[req(calendar,'GET',readToken),401],[req(calendar,'POST',readToken),405],[req('/private/integrations/notes'),404],[req(calendar,'GET',readToken,undefined,'https://other.invalid'),403]])assert.equal((await handle(request)).status,code);
  assert.equal(calls.length,0);
  const identity=await createDeviceIdentity(crypto);
- const c=await (await handle(req('/private/admin/enrollment-challenge','POST',adminSecret,{deviceId:identity.deviceId}))).json();
+ const enrollment=await handle(req('/private/admin/enrollment-challenge','POST',adminSecret,{deviceId:identity.deviceId}));
+ assert.equal(enrollment.status,200,'Enrollment challenge HTTP status');
+ const c=await enrollment.json();
+ assert.equal(c.deviceId,identity.deviceId,'Enrollment challenge identity');
  assert.equal((await handle(req('/private/admin/enroll','POST',adminSecret,{challenge:c,publicJwk:identity.publicJwk,signature:hex(await signDeviceChallenge({identity,challenge:c,crypto}))}))).status,201);
- const challenge=await (await handle(req('/private/challenge','POST','',{deviceId:identity.deviceId}))).json();
+ const issued=await handle(req('/private/challenge','POST','',{deviceId:identity.deviceId}));
+ assert.equal(issued.status,200,'Login challenge HTTP status');
+ const challenge=await issued.json();
+ assert.equal(challenge.deviceId,identity.deviceId,'Login challenge identity');
  const login=await handle(req('/private/login','POST','',{challenge,signature:hex(await signDeviceChallenge({identity,challenge,crypto}))}));
  assert.equal(login.status,200);const {token}=await login.json();
  const cors=await handle(new Request('https://private.example.invalid'+calendar,{method:'OPTIONS',headers:{Origin:origin,'Access-Control-Request-Method':'GET','Access-Control-Request-Headers':'authorization'}}));
