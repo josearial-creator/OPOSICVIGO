@@ -1,0 +1,22 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {abcdSnapshot,abcdOperation} from './production-abcd.mjs';
+import {sealRevision,openRevision} from './revision-envelope.mjs';
+test('ABCD: encrypted revision, stable save, conflict protection and deletion',async()=>{
+ const deviceId='a'.repeat(64),entry={id:'11111111-2222-4333-8444-555555555555',date:'2026-12-10T00:00:00Z',situacion:'synthetic situation',pensamiento:'synthetic thought',emocion:'synthetic emotion',conducta:'synthetic action'};
+ const r=abcdOperation({action:'save',entry,revisions:[],deviceId});
+ const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+ const sealed=await sealRevision(r,key,crypto,'production');
+ assert.ok(!new TextDecoder().decode(sealed.bytes).includes(entry.situacion));
+ const opened=(await openRevision(sealed.bytes,sealed.id,key,crypto,'production')).revision;
+ assert.deepEqual(abcdSnapshot([opened]).entries,[{entry,head:r.revisionId}]);
+ assert.equal(abcdOperation({action:'save',entry,revisions:[r],deviceId}),null);
+ assert.throws(()=>abcdOperation({action:'save',entry:{...entry,emocion:'changed'},revisions:[r],deviceId}));
+ assert.throws(()=>abcdOperation({action:'delete',id:entry.id,head:'wrong',revisions:[r],deviceId}));
+ const del=abcdOperation({action:'delete',id:entry.id,head:r.revisionId,revisions:[r],deviceId});
+ assert.equal(abcdSnapshot([r,del]).entries.length,0);
+ assert.throws(()=>abcdOperation({action:'save',entry,revisions:[r,del],deviceId}));
+ const competing={...r,revisionId:'competing',value:{entry:{...entry,emocion:'other'}}};
+ assert.deepEqual(abcdSnapshot([r,competing]).conflicts,[entry.id]);
+ assert.throws(()=>abcdOperation({action:'delete',id:entry.id,head:r.revisionId,revisions:[r,competing],deviceId}));
+});
