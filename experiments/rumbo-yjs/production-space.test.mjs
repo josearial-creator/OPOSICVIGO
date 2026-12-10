@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {planSpaceImport,planSpaceEdit,spaceSnapshot} from './production-space.mjs';
+import {sealRevision,openRevision} from './revision-envelope.mjs';
+const deviceId='a'.repeat(64),other='b'.repeat(64);
+const note={id:'11111111-2222-4333-8444-555555555555',text:'Texto ficticio para una prueba',mood:'bien',createdAt:'2026-12-10T00:00:00Z',updatedAt:'2026-12-10T01:00:00Z'};
+test('Migración preserva contenido, estado de ánimo, fechas e identidad sin duplicar',async()=>{
+ const p=planSpaceImport({notes:[note],revisions:[],deviceId});
+ assert.equal(p.outgoing.length,1);
+ const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+ const envelope=await sealRevision(p.outgoing[0],key,crypto,'production');
+ assert.ok(!new TextDecoder().decode(envelope.bytes).includes(note.text));
+ const restored=(await openRevision(envelope.bytes,envelope.id,key,crypto,'production')).revision;
+ assert.deepEqual(spaceSnapshot([restored]).notes[0].note,note);
+ const retry=planSpaceImport({notes:[note],revisions:[restored],deviceId:other});
+ assert.equal(retry.outgoing.length,0);assert.equal(retry.existing,1);
+ assert.deepEqual(planSpaceImport({notes:[{...note,text:'Otra versión'}],revisions:[restored],deviceId}).conflicts,[note.id]);
+ assert.throws(()=>planSpaceImport({notes:[note,note],revisions:[],deviceId}));
+});
+test('Edición concurrente y eliminación nunca resucitan notas antiguas',()=>{
+ const r=planSpaceImport({notes:[note],revisions:[],deviceId}).outgoing[0];
+ const edit=planSpaceEdit({action:'edit',note:{...note,text:'Texto cambiado'},id:note.id,head:r.revisionId,revisions:[r],deviceId,now:'2026-12-10T02:00:00Z'});
+ assert.equal(spaceSnapshot([r,edit]).notes[0].note.text,'Texto cambiado');
+ assert.throws(()=>planSpaceEdit({action:'delete',id:note.id,head:r.revisionId,revisions:[r,edit],deviceId}));
+ const del=planSpaceEdit({action:'delete',id:note.id,head:edit.revisionId,revisions:[r,edit],deviceId});
+ assert.equal(spaceSnapshot([r,edit,del]).notes.length,0);
+ assert.deepEqual(planSpaceImport({notes:[note],revisions:[r,edit,del],deviceId}).conflicts,[note.id]);
+ const concurrent=planSpaceEdit({action:'edit',note:{...note,text:'Edición alternativa'},id:note.id,head:r.revisionId,revisions:[r],deviceId:other,now:'2026-12-10T02:00:00Z'});
+ assert.deepEqual(spaceSnapshot([r,edit,concurrent]).conflicts,[note.id]);
+});
