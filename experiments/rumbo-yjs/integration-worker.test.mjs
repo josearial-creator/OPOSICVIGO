@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {webcrypto as crypto} from 'node:crypto';
+import {createPrivateHttp} from './private-http.mjs';
+import {createPrivateGuard} from './private-guard.mjs';
+import {createDeviceIdentity,signDeviceChallenge} from './device-identity.mjs';
+function storage(){let data=new Map(),tail=Promise.resolve();return {async get(k){await tail;return structuredClone(data.get(k));},transaction(fn){const run=tail.then(async()=>{const draft=structuredClone(data);const result=await fn({get:async k=>structuredClone(draft.get(k)),put:async(k,v)=>draft.set(k,structuredClone(v))});data=draft;return result;});tail=run.catch(()=>{});return run;}};}
+const vaultId='ab'.repeat(16),adminSecret='cd'.repeat(32),readToken='ef'.repeat(32),origin='https://rumbo-sync-lab.pages.dev';
+const hex=b=>Buffer.from(b).toString('hex');
+const req=(path,method='GET',token='',data,from=origin)=>new Request('https://private.example.invalid'+path,{method,headers:{Origin:from,Authorization:'Bearer '+token,...(data===undefined?{}:{'Content-Type':data instanceof Uint8Array?'application/octet-stream':'application/json'})},body:data===undefined?undefined:data instanceof Uint8Array?data:JSON.stringify(data)});
+test('actual private HTTP and guard: enrolled session reads only scoped integrations, revoked session rejected',async()=>{
+ const store=storage(),calls=[];
+ const fetcher=async(url,opts)=>{calls.push(url);assert.equal(opts.headers.Authorization,'Bearer '+readToken);assert.equal(opts.method,'GET');return Response.json(url.endsWith('/calendar/events')?{events:[],captured_at:null}:{tareas:[]});};
+ const handler=createPrivateHttp({storage:store,vaultId,adminSecret,crypto,enabled:true,integrationReadToken:readToken,integrationOrigin:origin,integrationFetcher:fetcher});
+ const handle=createPrivateGuard({storage:store,handler,allowedOrigin:origin,enabled:true,maxRequests:120,maxAuthRequests:60});
+ const calendar='/private/integrations/calendar',anytype='/private/integrations/anytype';
+ for(const [request,code] of [[req(calendar),401],[req(calendar,'GET',adminSecret),401],[req(calendar,'GET',readToken),401],[req(calendar,'POST',readToken),405],[req('/private/integrations/notes'),404],[req(calendar,'GET',readToken,undefined,'https://other.invalid'),403]])assert.equal((await handle(request)).status,code);
+ assert.equal(calls.length,0);
+ const identity=await createDeviceIdentity(crypto);
+ const c=await (await handle(req('/private/admin/enrollment-challenge','POST',adminSecret,{deviceId:identity.deviceId}))).json();
+ assert.equal((await handle(req('/private/admin/enroll','POST',adminSecret,{challenge:c,publicJwk:identity.publicJwk,signature:hex(await signDeviceChallenge({identity,challenge:c,crypto}))}))).status,201);
+ const challenge=await (await handle(req('/private/challenge','POST','',{deviceId:identity.deviceId}))).json();
+ const login=await handle(req('/private/login','POST','',{challenge,signature:hex(await signDeviceChallenge({identity,challenge,crypto}))});
+ assert.equal(login.status,200);const {token}=await login.json();
+ const cors=await handle(new Request('https://private.example.invalid'+calendar,{method:'OPTIONS',headers:{Origin:origin,'Access-Control-Request-Method':'GET','Access-Control-Request-Headers':'authorization'}}));
+ assert.equal(cors.status,204);assert.equal(cors.headers.get('access-control-allow-origin'),origin);
+ const r=await handle(req(calendar,'GET',token));assert.equal(r.status,200);assert.deepEqual(await r.json(),{events:[],captured_at:null});assert.equal(r.headers.get('access-control-allow-origin'),origin);assert.equal(r.headers.get('cache-control'),'no-store');
+ assert.equal((await handle(req(anytype,'GET',token))).status,200);
+ assert.equal((await handle(req(calendar+'?url=https://other.invalid','GET',token))).status,400);
+ assert.equal(calls.length,2);
+ const bytes=new Uint8Array(32).fill(1);
+ assert.equal((await handle(req('/private/updates','POST',token,bytes))).status,200);
+ assert.equal((await (await handle(req('/private/updates','GET',token))).json()).cursor,1);
+ assert.equal((await handle(req('/private/admin/revoke','POST',adminSecret,{deviceId:identity.deviceId}))).status,200);
+ assert.equal((await handle(req(calendar,'GET',token))).status,401);assert.equal(calls.length,2);
+});
