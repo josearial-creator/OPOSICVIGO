@@ -20,7 +20,7 @@ test('actual private HTTP and guard: enrolled session reads only scoped integrat
  const c=await (await handle(req('/private/admin/enrollment-challenge','POST',adminSecret,{deviceId:identity.deviceId}))).json();
  assert.equal((await handle(req('/private/admin/enroll','POST',adminSecret,{challenge:c,publicJwk:identity.publicJwk,signature:hex(await signDeviceChallenge({identity,challenge:c,crypto}))}))).status,201);
  const challenge=await (await handle(req('/private/challenge','POST','',{deviceId:identity.deviceId}))).json();
- const login=await handle(req('/private/login','POST','',{challenge,signature:hex(await signDeviceChallenge({identity,challenge,crypto}))});
+ const login=await handle(req('/private/login','POST','',{challenge,signature:hex(await signDeviceChallenge({identity,challenge,crypto}))}));
  assert.equal(login.status,200);const {token}=await login.json();
  const cors=await handle(new Request('https://private.example.invalid'+calendar,{method:'OPTIONS',headers:{Origin:origin,'Access-Control-Request-Method':'GET','Access-Control-Request-Headers':'authorization'}}));
  assert.equal(cors.status,204);assert.equal(cors.headers.get('access-control-allow-origin'),origin);
