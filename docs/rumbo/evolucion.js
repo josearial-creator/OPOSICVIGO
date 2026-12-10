@@ -119,11 +119,14 @@ window.RumboEvolutionStore=Object.freeze({
    const cp=next.privateEvolutionSync?.[field];
    if(!cp||!/^[a-f0-9]{32}:[a-f0-9]{64}$/.test(cp.scope)||!Array.isArray(cp.heads)||cp.heads.length>15000||cp.heads.some(h=>!h||!new RegExp('^evolution-'+field+':[a-f0-9]{64}$').test(h.recordId)||!new RegExp('^ev-'+field+':[a-f0-9]{64}$').test(h.revisionId))||new Set(cp.heads.map(h=>h.recordId)).size!==cp.heads.length)return false;
   }
-  const changed=fields.some(k=>JSON.stringify(next[k])!==JSON.stringify(data[k]));
-  if(changed&&(data.draft||root.contains(document.activeElement)||Array.from(root.querySelectorAll('textarea,input:not([type=checkbox])')).some(e=>e.value&&e.type!=='file')))return false;
+  const changedFields=fields.filter(k=>JSON.stringify(next[k])!==JSON.stringify(data[k]));
+  const changed=changedFields.length>0;
+  // Diario: aplicar registros remotos sin reconstruir formularios ni perder texto en edición.
+  const diaryOnly=changed&&changedFields.every(k=>k==='real');
+  if(changed&&!diaryOnly&&(data.draft||root.contains(document.activeElement)||Array.from(root.querySelectorAll('textarea,input:not([type=checkbox])')).some(e=>e.value&&e.type!=='file')))return false;
   const candidate={...data,...Object.fromEntries(fields.map(k=>[k,structuredClone(next[k])])),privateEvolutionSync:structuredClone(next.privateEvolutionSync)};
   try{const raw=JSON.stringify(candidate);if(localStorage.getItem(KEY)!==expectedRaw)return false;localStorage.setItem(KEY,raw);data=candidate;}catch{return false;}
-  if(changed)render();return true;
+  if(diaryOnly)refreshDiary();else if(changed)render();return true;
  },
  read(){if(broken||storageError)throw Error('Almacenamiento local no disponible');return JSON.parse(JSON.stringify(data));},
  merge(remote){
