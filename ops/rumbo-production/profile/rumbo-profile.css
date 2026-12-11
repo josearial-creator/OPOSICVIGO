@@ -1,0 +1,10 @@
+#rumbo-profile-open{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;width:44px;height:44px;border:1px solid var(--appearance-line,#cbdde2);border-radius:13px;background:var(--appearance-surface,#fff);color:var(--appearance-ink,#214a5d);padding:0;flex-shrink:0}
+#rumbo-profile-open svg{width:24px;height:24px}
+.rumbo-profile-avatar{height:48px;width:48px;background:#146c61;color:#fff;border-radius:16px;display:grid;place-items:center;font-size:24px;font-weight:800}
+#rumbo-profile-email{overflow-wrap:anywhere;font-weight:650}
+#rumbo-profile-status{font-size:13px;line-height:1.55;color:var(--appearance-muted,#526775)}
+#rumbo-profile-dialog [hidden]{display:none!important}
+#rumbo-profile-recovery{padding:10px 0}
+#rumbo-profile-recovery .rumbo-recovery-button{display:inline-flex;white-space:normal;margin-top:8px;min-height:44px}
+#rumbo-profile-dialog .rumbo-profile-actions{display:grid;gap:8px;margin:14px 0}
+#rumbo-profile-dialog .button{min-height:44px;white-space:normal}
