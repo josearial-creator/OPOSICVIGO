@@ -29,7 +29,8 @@ function validModule(k,v){
 }
 async function run(browse=false){
  if(!session.available()){status.textContent='Abre el acceso privado para guardar las copias.';return;}
- if(busy||!navigator.onLine)return;busy=true;buttons.forEach(b=>b.disabled=true);
+ if(busy){if(!browse)schedule();return;}
+ if(!navigator.onLine)return;busy=true;buttons.forEach(b=>b.disabled=true);
  const pass=session.use(),at=generation;
  const check=()=>{if(at!==generation||!session.available()||session.use()!==pass)throw Error('Sesión cerrada');};
  async function req(path='',body){check();const r=await fetch(api+path,{method:body?'POST':'GET',headers:{Authorization:'Rumbo '+b64(enc.encode(pass)),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store',signal:AbortSignal.timeout(30000)});check();if(!r.ok){const e=Error('Servidor HTTP '+r.status);e.code=r.status;throw e;}return r.json();}
@@ -44,9 +45,9 @@ async function run(browse=false){
    if(browse==='history'){
     const names=['Tareas y productividad','Proyectos y organización','Rutinas','Mi camino','Preparación','Estudio','Observatorio cifrado','Borrador privado'];
     const missing=keys.filter(k=>captured.get(k)===null),found=new Map();
-    const limit=200;let checked=0,errors=0;
-    for(const row of rows.slice(0,limit)){
-     check();status.textContent='Revisando copia '+(checked+errors+1)+' de '+Math.min(rows.length,limit)+'…';
+    let checked=0,errors=0;
+    for(const row of rows){
+     check();status.textContent='Revisando copia '+(checked+errors+1)+' de '+rows.length+'…';
      try{const {d}=await open(row.id);for(const k of missing)if(Object.hasOwn(d.modules,k)&&!found.has(k))found.set(k,{id:row.id,date:String(row.createdAt||'fecha desconocida')});checked++;}catch(e){check();errors++;}
     }
     check();if(keys.some(k=>localStorage.getItem(k)!==captured.get(k)))throw Error('Los datos locales cambiaron durante la consulta; repite la comparación');
@@ -70,7 +71,7 @@ async function run(browse=false){
       finally{busy=false;recover.disabled=false;buttons.forEach(b=>b.disabled=false);}
      };li.append(recover);
     }list.append(li);}
-    status.textContent='Copias históricas verificadas: '+checked+' de '+rows.length+'. '+errors+' no verificadas durante la consulta. '+(complete?'Revisión completa.':'Revisión parcial (máximo '+limit+' por consulta).')+' '+(missing.length?'':'No hay módulos locales ausentes. ')+'No se ha restaurado ni modificado ningún dato.';return;
+    status.textContent='Copias históricas verificadas: '+checked+' de '+rows.length+'. '+errors+' no verificadas durante la consulta. '+(complete?'Revisión completa.':'Revisión parcial: hay copias que no se han podido verificar.')+' '+(missing.length?'':'No hay módulos locales ausentes. ')+'No se ha restaurado ni modificado ningún dato.';return;
    }
    const latest=rows[0];
    const remote=latest?(await open(latest.id)).d.modules:{};
@@ -132,7 +133,7 @@ buttons[0].onclick=()=>void run();buttons[1].onclick=()=>void run(true);buttons[
 session.subscribe(available=>{generation++;verified.clear();list.replaceChildren();if(available)void run();else status.textContent='Acceso cerrado.';});
 let pendingTimer=null;
 function schedule(){if(pendingTimer!==null)return;pendingTimer=setTimeout(()=>{pendingTimer=null;void run();},2500);}
-for(const event of ['rumbo:assistant-changed','rumbo:projects-updated','rumbo:preparation-saved','rumbo:study-updated','rumbo:observatory-saved','rumbo:private-draft-saved','rumbo:replica-saved'])window.addEventListener(event,schedule);
+for(const event of ['rumbo:assistant-changed','rumbo:projects-updated','rumbo:routines-saved','rumbo:path-saved','rumbo:preparation-saved','rumbo:study-updated','rumbo:observatory-saved','rumbo:private-draft-saved','rumbo:replica-saved'])window.addEventListener(event,schedule);
 window.addEventListener('online',()=>void run());
 window.addEventListener('focus',()=>void run());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void run();});
