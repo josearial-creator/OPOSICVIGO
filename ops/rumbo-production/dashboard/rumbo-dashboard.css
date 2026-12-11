@@ -1,0 +1,21 @@
+/* Layout-only add-on, using existing theme tokens if installed. */
+.rumbo-dash-hidden{display:none!important}
+.rumbo-dashboard-card{padding:18px;border:1px solid var(--appearance-line,#dce5e8);border-radius:16px;background:var(--appearance-surface,#fff);color:var(--appearance-ink,#192c38)}
+.rumbo-dashboard-card h3{margin:0 0 8px;font-size:17px}
+.rumbo-dashboard-card ul{padding-inline-start:20px;line-height:1.55}
+.rumbo-dash-muted{color:var(--appearance-muted,#526775);font-size:13px;line-height:1.5}
+.rumbo-dash-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.rumbo-dash-metric{display:flex;flex-direction:column;gap:4px;padding:12px;border:1px solid var(--appearance-line,#dce5e8);background:var(--appearance-raised,#f5f8f8);border-radius:12px}
+.rumbo-dash-metric strong{font-size:20px;font-variant-numeric:tabular-nums}
+.rumbo-dash-metric span{font-size:12px;color:var(--appearance-muted,#526775)}
+.rumbo-dash-layout-row{display:flex;align-items:center;gap:6px;padding:7px 0;border-bottom:1px solid var(--appearance-line,#dce5e8)}
+.rumbo-dash-layout-label{display:flex;align-items:center;gap:8px;flex:1;min-width:0;font-size:13px}
+.rumbo-dash-layout-label input{width:18px;height:18px;accent-color:#14766b;flex-shrink:0}
+.rumbo-dash-move{width:40px;height:40px;border-radius:9px;border:1px solid var(--appearance-line,#dce5e8);background:var(--appearance-surface,#fff);color:var(--appearance-ink,#192c38);font-size:20px}
+.rumbo-dash-move:disabled{opacity:.4}
+#rumbo-dashboard-controls [data-dash-reset]{margin-top:12px}
+.rumbo-dash-capture{min-height:44px;margin:8px 0}
+.rumbo-dash-dialog input:not([type=checkbox]){width:100%;margin:8px 0 12px;min-height:44px;padding:10px;border:1px solid var(--appearance-line,#dce5e8);border-radius:10px;background:var(--appearance-surface,#fff);color:var(--appearance-ink,#192c38)}
+.rumbo-dash-capture-links{display:grid;gap:8px;margin-top:12px}
+.rumbo-dash-capture-links .button{white-space:normal;text-align:center;min-height:44px}
+@media(min-width:900px){.rumbo-dash-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}}
