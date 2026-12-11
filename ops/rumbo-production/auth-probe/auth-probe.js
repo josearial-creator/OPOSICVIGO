@@ -14,7 +14,9 @@ const random=()=>b64(crypto.getRandomValues(new Uint8Array(32)));
 const status=document.getElementById('status'),button=document.getElementById('login');
 const say=t=>status.textContent=t;
 async function token(form){
- const res=await fetch(AUTH+'token/',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(form),credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(20000)});
+ let res;
+ try { res=await fetch(AUTH+'token/',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(form),credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(20000)}); }
+ catch { throw Error('No se pudo completar '+(form.grant_type==='refresh_token'?'la renovación':'el intercambio del código')+' con Authentik. Comprueba la conexión del navegador a Tailscale.'); }
  if(!res.ok)throw Error('Intercambio de tokens: HTTP '+res.status);
  const v=await res.json();
  if(typeof v.access_token!=='string'||!v.access_token||String(v.token_type).toLowerCase()!=='bearer')throw Error('Respuesta de token no válida');
@@ -25,7 +27,9 @@ async function verify(jwt,nonce,expectedSub){
  const parts=jwt.split('.');if(parts.length!==3)throw Error('Token de identidad no válido');
  const [h,p,s]=parts,header=JSON.parse(dec.decode(decode(h))),claims=JSON.parse(dec.decode(decode(p)));
  if(header.alg!=='RS256'||typeof header.kid!=='string')throw Error('Algoritmo de firma inesperado');
- const response=await fetch('./auth-probe-jwks.json',{cache:'no-store',credentials:'omit',redirect:'error'});
+ let response;
+ try { response=await fetch('./auth-probe-jwks.json',{cache:'no-store',credentials:'same-origin',redirect:'error',signal:AbortSignal.timeout(15000)}); }
+ catch { throw Error('No se pudo obtener la clave pública desde Cloudflare Pages. Comprueba la sesión de Cloudflare Access.'); }
  if(!response.ok)throw Error('Clave pública no disponible');
  const data=await response.json(),jwk=data.keys.find(k=>k.kid===header.kid&&k.kty==='RSA'&&(!k.use||k.use==='sig')&&(!k.alg||k.alg==='RS256'));
  if(!jwk)throw Error('Clave de firma no reconocida');
@@ -61,10 +65,11 @@ async function finish(){
  if(q.has('error'))throw Error('Authentik rechazó o canceló la autorización');
  const tx=JSON.parse(raw||'null');
  if(!tx||Date.now()-tx.at>600000||Date.now()<tx.at||q.getAll('state').length!==1||q.get('state')!==tx.state||q.getAll('code').length!==1||!q.get('code'))throw Error('La solicitud ha caducado o no coincide; inicia otra prueba');
- button.disabled=true;say('Comprobando identidad firmada…');
+ button.disabled=true;say('Intercambiando código con Authentik…');
  let first=null,next=null;
  try{
   first=await token({grant_type:'authorization_code',client_id:CLIENT,redirect_uri:CALLBACK,code:q.get('code'),code_verifier:tx.verifier});
+  say('Código aceptado. Verificando firma de identidad…');
   const claims=await verify(first.id_token,tx.nonce);
   if(typeof first.refresh_token!=='string'||!first.refresh_token)throw Error('Identidad correcta, pero no se recibió token de renovación');
   say('Identidad verificada. Probando renovación…');
