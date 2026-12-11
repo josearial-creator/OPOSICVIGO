@@ -82,14 +82,14 @@
 }
 :root[data-rumbo-theme="dark"] :is(input,textarea)::placeholder{color:#9baebc!important;opacity:1}
 :root[data-rumbo-theme="dark"] :is(hr,td,th,summary,.assistant-entry,.assistant-history-row,.sidebar-bottom,.panel-head,.rumbo-settings-more,.obs-entry,.esp-note,.rumbo-chat-head){border-color:var(--appearance-line)!important}
-:root[data-rumbo-theme="dark"] :is(.status.good,.badge.open,.badge.high,.open,.high){background:#1e4034!important;color:#a6e5c4!important;border-color:#3a6956!important}
-:root[data-rumbo-theme="dark"] :is(.status.warning,.badge.pending,.badge.medium,.pending,.medium,.assistant-time-available){background:#423923!important;color:#f5d89d!important;border-color:#7d6840!important}
-:root[data-rumbo-theme="dark"] :is(.badge.closed,.closed,.low,.badge.low){background:#3d2c32!important;color:#f3b3bd!important;border-color:#74545c!important}
-:root[data-rumbo-theme="dark"] :is(.status:not(.good):not(.warning),.badge.verify,.badge.follow,.verify,.follow,.historic-kind,.assistant-pill){background:#233e51!important;color:#c3dff1!important;border-color:#42627a!important}
+:root[data-rumbo-theme="dark"] :is(.status.good,.badge.open,.badge.high){background:#1e4034!important;color:#a6e5c4!important;border-color:#3a6956!important}
+:root[data-rumbo-theme="dark"] :is(.status.warning,.badge.pending,.badge.medium,.assistant-time-available){background:#423923!important;color:#f5d89d!important;border-color:#7d6840!important}
+:root[data-rumbo-theme="dark"] :is(.badge.closed,.badge.low){background:#3d2c32!important;color:#f3b3bd!important;border-color:#74545c!important}
+:root[data-rumbo-theme="dark"] :is(.status:not(.good):not(.warning),.badge.verify,.badge.follow,.historic-kind,.assistant-pill){background:#233e51!important;color:#c3dff1!important;border-color:#42627a!important}
 :root[data-rumbo-theme="dark"] :is(.rumbo-settings-subtle,.obs-vault a,.historic-vault a,.assistant-card a:not(.button),.rumbo-quick-nav-result small){color:#9be7d4!important}
-:root[data-rumbo-theme="dark"] :is(.hero-line::before,.hero-circle,.hero-floating-dot){background:#254239!important}
+:root[data-rumbo-theme="dark"] .hero-line::before,:root[data-rumbo-theme="dark"] :is(.hero-circle,.hero-floating-dot){background:#254239!important}
 :root[data-rumbo-theme="dark"] dialog::backdrop{background:#080e15b8}
 :root[data-rumbo-theme="dark"] ::selection{background:#376e64;color:#fff}
-:root[data-rumbo-theme="dark"] :is(button:disabled,input:disabled,select:disabled){opacity:.58;cursor:not-allowed}
+:root[data-rumbo-theme="dark"] :is(button:disabled,input:disabled,select:disabled){cursor:not-allowed}
 @media(prefers-reduced-motion:reduce){.rumbo-appearance-choice{transition:none}}
 @media print{ :root[data-rumbo-theme="dark"] body{color:#111!important;background:#fff!important} }
